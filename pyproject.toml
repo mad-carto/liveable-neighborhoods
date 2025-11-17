@@ -9,6 +9,10 @@ package-mode = false
 [tool.poetry.dependencies]
 python = "~3.12.8"
 pandas = ">=2.3.3,<3.0.0"
+openmeteo-requests = "^1.7.4"
+requests-cache = "^1.2.1"
+retry-requests = "^2.0.0"
+numpy = "^2.3.5"
 
 
 
