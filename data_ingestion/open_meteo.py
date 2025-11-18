@@ -13,11 +13,14 @@ BUCKET = 'liveable-nh-data-ingestion'
 # Loading DS for selected city
 city_df = pd.read_csv(f'{CITY}_h3_res7_centroids.csv')
 
-API_URL = "https://archive-api.open-meteo.com/v1/archive"
+HITORICAL_API_URL = "https://archive-api.open-meteo.com/v1/archive"
+AQ_API_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
 # Setting params for API calls and variable names for final df
 MEASUREMENTS = ["temperature_2m", "precipitation", "rain", "snowfall", "snow_depth", "relative_humidity_2m", "dew_point_2m", "surface_pressure", "cloud_cover", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "et0_fao_evapotranspiration", "wind_speed_10m", "wind_speed_100m", "wind_direction_10m", "wind_direction_100m", "wind_gusts_10m"]
-VARIABLE_NAMES = ["hourly"+m for m in MEASUREMENTS]
+AQ_MEASURES = ["pm2_5", "nitrogen_dioxide", "ozone"]
+MEASURES_VARIABLES = ["hourly"+m for m in MEASUREMENTS]
+AQ_VARIABLES = ["hourly"+m for m in AQ_MEASURES]
 START_DATE = "2025-06-01"
 END_DATE = "2025-09-01"
 
@@ -30,17 +33,17 @@ def create_openmeteo_client():
 
     return openmeteo
 
-# Fetch Open Meteo hourly data for measures set in MEASUREMENTS and daterange set with START_DATE aand END_DATE
-def fetch_hourly_weather(lat, lon, h3_id, client):
+# Fetch Open Meteo hourly data
+def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client):
     params = {
         "latitude": lat,
         "longitude": lon,
         "start_date": START_DATE,
         "end_date": END_DATE,
-        "hourly": MEASUREMENTS
+        "hourly": measures
     }
 
-    response = client.weather_api(API_URL, params=params)[0]
+    response = client.weather_api(url, params=params)[0]
     hourly = response.Hourly()
 
     # Load response data into a df
@@ -61,7 +64,7 @@ def fetch_hourly_weather(lat, lon, h3_id, client):
     }
 
     # #3 write values into each column:
-    for i, vname in enumerate(VARIABLE_NAMES):
+    for i, vname in enumerate(variable_names):
         data[vname] = hourly.Variables(i).ValuesAsNumpy()
 
     return pd.DataFrame(data)
@@ -73,9 +76,16 @@ if __name__ == "__main__":
     for row in city_df.itertuples(index=False):
 
         print(f"\nFetching weather for H3={row.h3_index} (lat={row.centroid_lat}, lon={row.centroid_lon})")
-        df = fetch_hourly_weather(row.centroid_lat, row.centroid_lon, row.h3_index, client)
+        df = fetch_hourly_weather(HITORICAL_API_URL, MEASUREMENTS, MEASURES_VARIABLES, row.centroid_lat, row.centroid_lon, row.h3_index, client)
 
-        blob_name = f'Historical_weather/{CITY}/{row.h3_index}/{END_DATE}.parquet'
+        blob_name = f'Open_meteo/Historical_weather/{CITY}/{row.h3_index}/{END_DATE}.parquet'
+
+        save_parquet_to_gcs(BUCKET, df, blob_name=blob_name)
+
+        print(f"\nFetching Air quality for H3={row.h3_index} (lat={row.centroid_lat}, lon={row.centroid_lon})")
+        df = fetch_hourly_weather(AQ_API_URL, AQ_MEASURES, AQ_VARIABLES, row.centroid_lat, row.centroid_lon, row.h3_index, client)
+
+        blob_name = f'Open_meteo/Air_quality/{CITY}/{row.h3_index}/{END_DATE}.parquet'
 
         save_parquet_to_gcs(BUCKET, df, blob_name=blob_name)
 
