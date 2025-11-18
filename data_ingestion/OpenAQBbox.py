@@ -18,6 +18,8 @@ BASE_URL_SENSOR = "https://api.openaq.org/v3/sensors"
 target_names = {"NO₂ mass", "O₃ mass", "PM2.5"}
 
 path_parquet_files = "path/to/define"
+date_from = "2025-06-01T00:00:00Z"
+date_to = "2025-09-01T00:00:00Z"
 
 def api_request(url, API_KEY, params=None, max_retry=5, delay=2):
     """
@@ -53,7 +55,7 @@ def api_request(url, API_KEY, params=None, max_retry=5, delay=2):
     return {}
 
 
-def get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY):
+def get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, target_names):
     """
     Retrieve all locations in a bounding box from the OpenAQ API,
     collect relevant information for further processing.
@@ -90,7 +92,7 @@ def get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY):
     return location_info, location_coords, sensor_map
 
 
-def get_measures(sensor_id, location_ids, location_info, location_coords, API_KEY, date_from, date_to):
+def get_measures(sensor_id, location_ids, location_info, location_coords, API_KEY, date_from, date_to, BASE_URL_SENSOR):
     """
     Retrieve daily measurements for a given sensor_id from OpenAQ API.
     Enriches data with location info, coordinates, and summary statistics.
@@ -152,7 +154,7 @@ def measures_to_parquet(df, location_info, path):
         print("Saved:", outfile, group.shape)
 
 
-def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path):
+def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path, date_from, date_to, BASE_URL_SENSOR, target_names):
     """
     Main function to retrieve and save OpenAQ measurements for all sensors
     in a bounding box. Uses helper functions for modularity.
@@ -165,14 +167,12 @@ def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path):
     Returns:
         None. Saves parquet files and prints info.
     """
-    date_from = "2025-06-01T00:00:00Z"
-    date_to = "2025-09-01T00:00:00Z"
 
-    location_info, location_coords, sensor_map = get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY)
+    location_info, location_coords, sensor_map = get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, target_names)
 
     all_data = []
     for sensor_id in sensor_map:
-        df_sensor = get_measures(sensor_id, sensor_map, location_info, location_coords, API_KEY, date_from, date_to)
+        df_sensor = get_measures(sensor_id, sensor_map, location_info, location_coords, API_KEY, date_from, date_to, BASE_URL_SENSOR)
         all_data.append(df_sensor)
 
     if all_data:
@@ -184,4 +184,4 @@ def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path):
 
 
 if __name__ == "__main__":
-    get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path_parquet_files)
+    get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path_parquet_files, date_from, date_to, BASE_URL_SENSOR, target_names)
