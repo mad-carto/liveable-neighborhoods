@@ -18,7 +18,7 @@ BASE_URL_SENSOR = "https://api.openaq.org/v3/sensors"
 
 target_names = {"NO₂ mass", "O₃ mass", "PM2.5"}
 
-
+bucket_name = "liveable-nh-data-ingestion"
 date_from = "2025-06-01T00:00:00Z"
 date_to = "2025-09-01T00:00:00Z"
 end_date = "2025-09-01"
@@ -82,19 +82,28 @@ def get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, target_names):
         lon = coords.get("longitude")
         lat = coords.get("latitude")
 
-        location_info[loc_id] = (city, loc_name)
-        location_coords[loc_id] = (lon, lat)
+        location_info[loc_id] = {
+            "city" : city,
+            "loc_name" : loc_name,
+            "lat" : lat,
+            "lon" : lon
+            }
 
+        sensor_list = []
         for sensor in loc.get("sensors", []):
             display_name = sensor.get("parameter", {}).get("displayName")
             if display_name in target_names:
                 sensor_id = sensor["id"]
-                sensor_map[sensor_id] = loc_id
+                sensor_list.append(sensor_id)
 
-    return location_info, location_coords, sensor_map
+        location_info[loc_id]["sensor_ids"] = sensor_list
 
 
-def get_measures(sensor_id, location_ids, location_info, location_coords, API_KEY, date_from, date_to, BASE_URL_SENSOR):
+    return location_info
+
+
+def get_measures(sensor_id, location_id, loc_name, city, lat, lon, API_KEY, date_from, date_to, BASE_URL_SENSOR):
+
     """
     Retrieve daily measurements for a given sensor_id from OpenAQ API.
     Enriches data with location info, coordinates, and summary statistics.
@@ -117,14 +126,14 @@ def get_measures(sensor_id, location_ids, location_info, location_coords, API_KE
         summary = item.get("summary", {})
         date_day = item.get("period", {}).get("datetimeFrom", {}).get("utc")
         sensor_name = item.get("parameter", {}).get("name")
-        loc_id = location_ids[sensor_id]
+        loc_id = location_id
 
         if summary and date_day and sensor_name:
             daily_averages.append({
-                "city_name": location_info[loc_id][0],
-                "location_name": location_info[loc_id][1],
-                "X": location_coords[loc_id][0],
-                "Y": location_coords[loc_id][1],
+                "city_name": city,
+                "location_name": loc_name,
+                "lat": lat,
+                "lon": lon,
                 "location_id": loc_id,
                 "sensor_id": sensor_id,
                 "date": date_day,
@@ -132,7 +141,7 @@ def get_measures(sensor_id, location_ids, location_info, location_coords, API_KE
                 **summary
             })
 
-    return pd.DataFrame(daily_averages)
+    return daily_averages
 
 
 def measures_to_parquet(df, location_info, path):
@@ -172,19 +181,25 @@ def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, date_from, date_to
         None. Saves parquet files and prints info.
     """
 
-    location_info, location_coords, sensor_map = get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, target_names)
+    location_info = get_locations(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, target_names)
 
-    all_data = []
-    for sensor_id in sensor_map:
-        df_sensor = get_measures(sensor_id, sensor_map, location_info, location_coords, API_KEY, date_from, date_to, BASE_URL_SENSOR)
-        all_data.append(df_sensor)
+    for loc_id, values in location_info.items():
+        loc_name = values.get("location_name")
+        city = values.get("city")
+        lat = values.get("lat")
+        lon = values.get("lon")
+        sensor_ids = values.get("sensor_ids")
 
-    if all_data:
-        df = pd.concat(all_data, ignore_index=True)
-        bucket_name = "liveable-nh-data-ingestion"
-        blob_name = "Open_AQ/{city}/{loc_name}/{end_date}.parquet"
-        save_parquet_to_gcs(bucket=bucket_name, df=df, blob_name=blob_name)
-        print("Saved parquet:", df.shape)
+        blob_name = f"Open_AQ/{city}/{loc_id}/{end_date}.parquet"
+        location_data = []
+        if city == 'Berlin':
+            for sensor in sensor_ids:
+                sensor_measures = get_measures(sensor, loc_id, loc_name, city, lat, lon, API_KEY, date_from, date_to, BASE_URL_SENSOR)
+                location_data += sensor_measures
+
+            df = pd.DataFrame(location_data)
+            print(df.head())
+            save_parquet_to_gcs(bucket=bucket_name, df=df, blob_name=blob_name)
 
 
 if __name__ == "__main__":
