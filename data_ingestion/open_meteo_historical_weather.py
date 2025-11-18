@@ -1,18 +1,14 @@
 import openmeteo_requests
 import numpy as np
-import os
-from dotenv import load_dotenv
 from gcs_utils.gcs_utils import save_parquet_to_gcs
 
 import pandas as pd
 import requests_cache
 from retry_requests import retry
 
-# Getting Env values
-load_dotenv()
 
 CITY = "Berlin"
-BUCKET = os.getenv('INGESTION_BUCKET')
+BUCKET = 'liveable-nh-data-ingestion'
 
 # Loading DS for selected city
 city_df = pd.read_csv(f'{CITY}_h3_res7_centroids.csv')
