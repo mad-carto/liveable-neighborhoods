@@ -3,6 +3,7 @@ import os
 import pandas as pd
 import time
 import logging
+from gcs_utils.gcs_utils import save_parquet_to_gcs
 
 
 API_KEY = "dcbabd61610b78b70938227d709bd6efec3db88438976a7febc42c80df2b6321"
@@ -17,9 +18,10 @@ BASE_URL_SENSOR = "https://api.openaq.org/v3/sensors"
 
 target_names = {"NO₂ mass", "O₃ mass", "PM2.5"}
 
-path_parquet_files = "path/to/define"
+
 date_from = "2025-06-01T00:00:00Z"
 date_to = "2025-09-01T00:00:00Z"
+end_date = "2025-09-01"
 
 def api_request(url, API_KEY, params=None, max_retry=5, delay=2):
     """
@@ -149,12 +151,14 @@ def measures_to_parquet(df, location_info, path):
     for loc_id, group in df.groupby("location_id"):
         city, loc_name = location_info[loc_id]
         os.makedirs(path, exist_ok=True)
-        outfile = f"{path}/{city}-{loc_name}-summer2025.parquet"
+        outfile = f"{path}/{city}/{loc_name}-summer2025.parquet"
         group.to_parquet(outfile, index=False)
         print("Saved:", outfile, group.shape)
 
 
-def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path, date_from, date_to, BASE_URL_SENSOR, target_names):
+
+
+def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, date_from, date_to, BASE_URL_SENSOR, target_names):
     """
     Main function to retrieve and save OpenAQ measurements for all sensors
     in a bounding box. Uses helper functions for modularity.
@@ -177,11 +181,11 @@ def get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path, date_from, d
 
     if all_data:
         df = pd.concat(all_data, ignore_index=True)
-        measures_to_parquet(df, location_info, path)
+        bucket_name = "liveable-nh-data-ingestion"
+        blob_name = "Open_AQ/{city}/{loc_name}/{end_date}.parquet"
+        save_parquet_to_gcs(bucket=bucket_name, df=df, blob_name=blob_name)
         print("Saved parquet:", df.shape)
 
 
-
-
 if __name__ == "__main__":
-    get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, path_parquet_files, date_from, date_to, BASE_URL_SENSOR, target_names)
+    get_openaq_data_bbox(MIN_Y, MAX_Y, MIN_X, MAX_X, API_KEY, date_from, date_to, BASE_URL_SENSOR, target_names)
