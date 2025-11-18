@@ -1,10 +1,8 @@
 import openmeteo_requests
 import numpy as np
-from google.cloud import storage
-import tempfile
 import os
 from dotenv import load_dotenv
-
+from gcs_utils.gcs_utils import save_parquet_to_gcs
 
 import pandas as pd
 import requests_cache
@@ -72,43 +70,6 @@ def fetch_hourly_weather(lat, lon, h3_id, client):
 
     return pd.DataFrame(data)
 
-# ---------------------------------------------------------------------
-# GCS utils
-# ---------------------------------------------------------------------
-
-# Function to upload a file to a GCS bucket
-def upload_to_gcs(file_path, bucket_name, blob_name):
-    storage_client = storage.Client()
-    bucket = storage_client.bucket(bucket_name)
-    blob = bucket.blob(blob_name)
-    blob.upload_from_filename(file_path)
-
-# Function to delete a file from a GCS bucket
-def delete_blob(bucket_name, blob_name):
-    storage_client = storage.Client()
-    bucket = storage_client.bucket(bucket_name)
-    blob = bucket.blob(blob_name)
-    blob.delete()
-
-# Function to save Open Meteo df to parquet and upload to GCS bucket
-def save_parquet_to_gcs(bucket:str, df, city, h3_id):
-    blob_name = f'{city}/{h3_id}/{END_DATE}.parquet'
-
-    with tempfile.NamedTemporaryFile(suffix=".parquet") as temp_file:
-        temp_path = temp_file.name
-
-        df.to_parquet(temp_path)
-
-        # Try delete, then upload
-        try:
-            delete_blob(bucket, blob_name)
-        except Exception:
-            pass
-
-        upload_to_gcs(temp_path, bucket, blob_name)
-
-    print("Uploaded to GCS")
-
 if __name__ == "__main__":
 
     client = create_openmeteo_client()
@@ -118,6 +79,8 @@ if __name__ == "__main__":
         print(f"\nFetching weather for H3={row.h3_index} (lat={row.centroid_lat}, lon={row.centroid_lon})")
         df = fetch_hourly_weather(row.centroid_lat, row.centroid_lon, row.h3_index, client)
 
-        save_parquet_to_gcs(BUCKET, df, CITY, row.h3_index)
+        blob_name = f'Historical_weather/{CITY}/{row.h3_index}/{END_DATE}.parquet'
+
+        save_parquet_to_gcs(BUCKET, df, blob_name=blob_name)
 
     print("All files uploaded.")
