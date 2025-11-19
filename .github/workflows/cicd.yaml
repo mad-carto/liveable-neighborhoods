@@ -12,7 +12,6 @@ env:
   GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
   GCP_REGION: europe-west1
   ARTIFACT_REPO: ${{ secrets.ARTEFACT_REPO }}
-  IMAGE_TAG: ${{ github.sha }}
   COMPOSER_ENV: ${{ secrets.COMPOSER_ENV }}   # replace with your Composer env name
 
 jobs:
@@ -49,6 +48,21 @@ jobs:
 
           echo "build_data_ingestion=$BUILD_DATA_INGESTION" >> $GITHUB_OUTPUT
           echo "build_geoprocessing=$BUILD_GEOPROCESSING" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker tag
+        run: |
+          # Get short SHA (first 7 chars)
+          calculatedSha=$(git rev-parse --short ${{ github.sha }})
+          echo "SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
+
+          # Get timestamp in YYYYMMDD-HHMM format
+          TIMESTAMP=$(date +'%Y%m%d-%H%M')
+
+          # Combine for image tag
+          IMAGE_TAG=${TIMESTAMP}-${SHORT_SHA}
+
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+
 
       # 4️⃣ Build & push data-ingestion image
       - name: Build & push data-ingestion image
