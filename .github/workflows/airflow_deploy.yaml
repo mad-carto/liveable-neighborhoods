@@ -26,20 +26,20 @@ jobs:
         with:
           credentials_json: '${{ env.GCP_SA_KEY }}'
 
-      - name: Detect changed folders
-        id: detect
-        run: |
-          CHANGED=$(git diff --name-only origin/main HEAD | cut -d'/' -f1 | sort -u)
-          ORCHESTRATION_CHANGES="false"
+      # - name: Detect changed folders
+      #   id: detect
+      #   run: |
+      #     CHANGED=$(git diff --name-only origin/main HEAD | cut -d'/' -f1 | sort -u)
+      #     ORCHESTRATION_CHANGES="false"
 
-          if echo "$CHANGED" | grep -q '^orchestration$'; then
-            ORCHESTRATION_CHANGES="true"
-          fi
+      #     if echo "$CHANGED" | grep -q '^orchestration$'; then
+      #       ORCHESTRATION_CHANGES="true"
+      #     fi
 
-          echo "deploy_airflow=$ORCHESTRATION_CHANGES" >> $GITHUB_OUTPUT
+      #     echo "deploy_airflow=$ORCHESTRATION_CHANGES" >> $GITHUB_OUTPUT
 
       - name: deploy
-        if: steps.detect.outputs.deploy_airflow == 'true'
+        # if: steps.detect.outputs.deploy_airflow == 'true'
         run: |
           gcloud composer environments storage dags import \
           --environment $COMPOSER_ENV \
