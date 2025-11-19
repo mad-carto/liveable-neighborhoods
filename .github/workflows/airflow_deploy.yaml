@@ -1,0 +1,47 @@
+name: Airflow deploymnet
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "orchestration/**"
+
+env:
+  GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+  GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+  GCP_REGION: europe-west1
+  COMPOSER_ENV: ${{ secrets.COMPOSER_ENV }}   # replace with your Composer env name
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+
+      # 1️⃣ Checkout repo
+      - uses: actions/checkout@v3
+
+      # 2️⃣ Authenticate to Google Cloud
+      - name: Auth to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ env.GCP_SA_KEY }}'
+
+      # - name: Detect changed folders
+      #   id: detect
+      #   run: |
+      #     CHANGED=$(git diff --name-only origin/main HEAD | cut -d'/' -f1 | sort -u)
+      #     ORCHESTRATION_CHANGES="false"
+
+      #     if echo "$CHANGED" | grep -q '^orchestration$'; then
+      #       ORCHESTRATION_CHANGES="true"
+      #     fi
+
+      #     echo "deploy_airflow=$ORCHESTRATION_CHANGES" >> $GITHUB_OUTPUT
+
+      - name: deploy
+        # if: steps.detect.outputs.deploy_airflow == 'true'
+        run: |
+          gcloud composer environments storage dags import \
+          --environment $COMPOSER_ENV \
+          --location $GCP_REGION \
+          --source="orchestration/dags/DAG.py"

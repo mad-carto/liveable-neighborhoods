@@ -1,0 +1,92 @@
+name: CI/CD Docker Images for Composer
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "data_ingestion/**"
+      - "geoprocessing/**"
+
+env:
+  GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+  GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+  GCP_REGION: europe-west1
+  ARTIFACT_REPO: ${{ secrets.ARTEFACT_REPO }}
+  COMPOSER_ENV: ${{ secrets.COMPOSER_ENV }}   # replace with your Composer env name
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+
+      # 1️⃣ Checkout repo
+      - uses: actions/checkout@v3
+
+      # 2️⃣ Authenticate to Google Cloud
+      - name: Auth to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ env.GCP_SA_KEY }}'
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev
+
+      # - name: Set up Docker tag
+      #   run: |
+      #     # Get short SHA (first 7 chars)
+      #     calculatedSha=$(git rev-parse --short ${{ github.sha }})
+      #     echo "SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
+
+      #     # Get timestamp in YYYYMMDD-HHMM format
+      #     TIMESTAMP=$(date +'%Y%m%d-%H%M')
+
+      #     # Combine for image tag
+      #     IMAGE_TAG=${TIMESTAMP}-${SHORT_SHA}
+
+      #     echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+
+
+      # 4️⃣ Build & push data-ingestion image
+      - name: Build & push data-ingestion image
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/data-ingestion:latest"
+          echo "Building $IMAGE"
+          docker build ./data_ingestion -t "$IMAGE"
+          docker push "$IMAGE"
+
+      # 5️⃣ Build & push geoprocessing image
+      # - name: Build & push geoprocessing image
+      #   # if: steps.detect.outputs.build_geoprocessing == 'true'
+      #   run: |
+      #     IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/geoprocessing:${IMAGE_TAG}"
+      #     echo "Building $IMAGE"
+      #     docker build -t "$IMAGE" ./geoprocessing
+      #     docker push "$IMAGE"
+
+      # # 6️⃣ Update Composer Airflow variable
+      # - name: Update Composer Airflow variable INGESTION_IMAGE_TAG
+      #   # if: steps.detect.outputs.build_data_ingestion == 'true'
+      #   env:
+      #     IMAGE_TAG: ${{ env.IMAGE_TAG }}
+      #     GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+      #     COMPOSER_ENV: ${{ env.COMPOSER_ENV }}
+      #     COMPOSER_REGION: ${{ env.GCP_REGION }}
+      #   run: |
+      #     echo "Updating Composer Airflow variable INGESTION_IMAGE_TAG to $IMAGE_TAG"
+      #     gcloud composer environments run $COMPOSER_ENV \
+      #       --location $COMPOSER_REGION \
+      #       variables -- --set INGESTION_IMAGE_TAG $IMAGE_TAG
+
+      # # 6️⃣ Update Composer Airflow variable
+      # - name: Update Composer Airflow variable GEOPROCESSING_IMAGE_TAG
+      #   # if: steps.detect.outputs.build_geoprocessing == 'true'
+      #   env:
+      #     IMAGE_TAG: ${{ env.IMAGE_TAG }}
+      #     GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+      #     COMPOSER_ENV: ${{ env.COMPOSER_ENV }}
+      #     COMPOSER_REGION: ${{ env.GCP_REGION }}
+      #   run: |
+      #     echo "Updating Composer Airflow variable GEOPROCESSING_IMAGE_TAG to $IMAGE_TAG"
+      #     gcloud composer environments run $COMPOSER_ENV \
+      #       --location $COMPOSER_REGION \
+      #       variables -- --set GEOPROCESSING_IMAGE_TAG $IMAGE_TAG
