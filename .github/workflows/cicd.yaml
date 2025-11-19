@@ -68,7 +68,7 @@ jobs:
       - name: Build & push data-ingestion image
         # if: steps.detect.outputs.build_data_ingestion == 'true'
         run: |
-          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/data-ingestion:${IMAGE_TAG}"
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/data-ingestion:latest"
           echo "Building $IMAGE"
           docker build ./data_ingestion -t "$IMAGE"
           docker push "$IMAGE"
@@ -82,30 +82,30 @@ jobs:
       #     docker build -t "$IMAGE" ./geoprocessing
       #     docker push "$IMAGE"
 
-      # 6️⃣ Update Composer Airflow variable
-      - name: Update Composer Airflow variable INGESTION_IMAGE_TAG
-        # if: steps.detect.outputs.build_data_ingestion == 'true'
-        env:
-          IMAGE_TAG: ${{ env.IMAGE_TAG }}
-          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
-          COMPOSER_ENV: ${{ env.COMPOSER_ENV }}
-          COMPOSER_REGION: ${{ env.GCP_REGION }}
-        run: |
-          echo "Updating Composer Airflow variable INGESTION_IMAGE_TAG to $IMAGE_TAG"
-          gcloud composer environments run $COMPOSER_ENV \
-            --location $COMPOSER_REGION \
-            variables -- --set INGESTION_IMAGE_TAG $IMAGE_TAG
+      # # 6️⃣ Update Composer Airflow variable
+      # - name: Update Composer Airflow variable INGESTION_IMAGE_TAG
+      #   # if: steps.detect.outputs.build_data_ingestion == 'true'
+      #   env:
+      #     IMAGE_TAG: ${{ env.IMAGE_TAG }}
+      #     GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+      #     COMPOSER_ENV: ${{ env.COMPOSER_ENV }}
+      #     COMPOSER_REGION: ${{ env.GCP_REGION }}
+      #   run: |
+      #     echo "Updating Composer Airflow variable INGESTION_IMAGE_TAG to $IMAGE_TAG"
+      #     gcloud composer environments run $COMPOSER_ENV \
+      #       --location $COMPOSER_REGION \
+      #       variables -- --set INGESTION_IMAGE_TAG $IMAGE_TAG
 
-      # 6️⃣ Update Composer Airflow variable
-      - name: Update Composer Airflow variable GEOPROCESSING_IMAGE_TAG
-        # if: steps.detect.outputs.build_geoprocessing == 'true'
-        env:
-          IMAGE_TAG: ${{ env.IMAGE_TAG }}
-          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
-          COMPOSER_ENV: ${{ env.COMPOSER_ENV }}
-          COMPOSER_REGION: ${{ env.GCP_REGION }}
-        run: |
-          echo "Updating Composer Airflow variable GEOPROCESSING_IMAGE_TAG to $IMAGE_TAG"
-          gcloud composer environments run $COMPOSER_ENV \
-            --location $COMPOSER_REGION \
-            variables -- --set GEOPROCESSING_IMAGE_TAG $IMAGE_TAG
+      # # 6️⃣ Update Composer Airflow variable
+      # - name: Update Composer Airflow variable GEOPROCESSING_IMAGE_TAG
+      #   # if: steps.detect.outputs.build_geoprocessing == 'true'
+      #   env:
+      #     IMAGE_TAG: ${{ env.IMAGE_TAG }}
+      #     GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+      #     COMPOSER_ENV: ${{ env.COMPOSER_ENV }}
+      #     COMPOSER_REGION: ${{ env.GCP_REGION }}
+      #   run: |
+      #     echo "Updating Composer Airflow variable GEOPROCESSING_IMAGE_TAG to $IMAGE_TAG"
+      #     gcloud composer environments run $COMPOSER_ENV \
+      #       --location $COMPOSER_REGION \
+      #       variables -- --set GEOPROCESSING_IMAGE_TAG $IMAGE_TAG
