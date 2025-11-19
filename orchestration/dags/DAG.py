@@ -11,8 +11,6 @@ from airflow.providers.google.cloud.transfers.gcs_to_bigquery import GCSToBigQue
 from airflow.models import Variable
 
 
-
-
 # Google Cloud variables
 project_id = "liveable-neighbourhoods"
 dataset = "mon_dataset" #To update
