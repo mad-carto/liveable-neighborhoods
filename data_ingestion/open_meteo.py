@@ -6,6 +6,7 @@ import pandas as pd
 import requests_cache
 from retry_requests import retry
 
+
 CITY = "Berlin"
 BUCKET = 'liveable-nh-data-ingestion'
 
