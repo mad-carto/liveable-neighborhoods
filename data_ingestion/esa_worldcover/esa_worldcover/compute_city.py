@@ -5,7 +5,7 @@ import rasterio
 import rasterio.features
 
 from esa_worldcover.utils.utils_h3 import generate_h3_cells, h3_polygon
-from esa_worldcover.labels import ESA_CLASS_HUMAN
+from esa_worldcover.labels import ESA_CLASS
 
 PIXEL_AREA_M2 = 100  # 10m x 10m pixels
 
@@ -82,7 +82,7 @@ def compute_h3_areas_for_city(city_name, raster_path, city_geom, h3_resolution):
     ).reset_index()
 
     # Add human-readable column names like "trees_m2"
-    rename_dict = {cls: ESA_CLASS_HUMAN.get(cls, f"class_{cls}") + "_m2"
+    rename_dict = {cls: ESA_CLASS.get(cls, f"class_{cls}") + "_m2"
                    for cls in df_wide.columns if isinstance(cls, int)}
 
     df_wide.rename(columns=rename_dict, inplace=True)
