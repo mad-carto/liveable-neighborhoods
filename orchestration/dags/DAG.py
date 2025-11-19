@@ -179,4 +179,4 @@ with DAG(
 #[weather_branch, air_branch] >> post_tasks
 # Global execution
 
-[ingestion_OpenMeteo, ingestion_OpenAQ] >> ingestion_Geoprocessing >> [list_files_air, list_files_weather] >> [load_air, load_weather]
+ingestion_OpenMeteo >> ingestion_OpenAQ >> ingestion_Geoprocessing >> list_files_air >> list_files_weather >> load_air >> load_weather
