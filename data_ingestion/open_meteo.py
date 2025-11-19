@@ -109,16 +109,15 @@ def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client)
         "longitude": lon,
         "start_date": START_DATE,
         "end_date": END_DATE,
-        "hourly": measures
+        "hourly": measures,
+        "timezone": "auto"
     }
 
     response = client.weather_api(url, params=params)[0]
     hourly = response.Hourly()
-    #!!!!!!!!!!!! this is currently not working
-    # if you manage to fix the conversion to the local data that would be awesome
-    # Local timezone for city
+
     local_tz = response.Timezone()
-    local_zone = pytz.timezone(local_tz)
+    print(f'local_tz: {local_tz}')
 
     # Time index
     date_index = pd.date_range(
@@ -129,13 +128,12 @@ def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client)
     )
 
     df = pd.DataFrame({
-        "utc_datetime": date_index,
+        "local_datetime": date_index,
+        "timezone": local_tz,
         "h3_cell": h3_id,
         "lat": lat,
         "lon": lon,
     })
-
-    df["local_datetime"] = df["utc_datetime"].dt.tz_convert(local_zone)
 
     # Variables
     for i, vname in enumerate(variable_names):
@@ -148,6 +146,7 @@ def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client)
 # MAIN INGESTION LOOP
 # -----------------------------------------------------
 if __name__ == "__main__":
+
     client = create_openmeteo_client()
 
     cities = list_cities_in_bucket(BUCKET)
