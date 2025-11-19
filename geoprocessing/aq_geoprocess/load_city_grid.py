@@ -3,14 +3,16 @@ import gcsfs
 import os
 import h3
 
+
 def load_city_grid(path):
     """
-    Loads ESA H3 grid from GCS or local file.
-    Automatically determines boundary cells based on H3 adjacency.
+    Loads ESA H3 grid. Returns:
+        city_hexes      → ALL cells (interior + boundary)
+        boundary_cells  → subset of cells on boundary
     """
 
     # -----------------------------------------------------------
-    # Load dataframe (GCS or local)
+    # Load
     # -----------------------------------------------------------
     if path.startswith("gs://"):
         fs = gcsfs.GCSFileSystem()
@@ -29,12 +31,11 @@ def load_city_grid(path):
     if "h3_cell" not in df.columns:
         raise ValueError("ESA grid missing required column 'h3_cell'.")
 
-    # Make list of all H3 cells in the grid
     city_hexes = df["h3_cell"].astype(str).tolist()
     city_hex_set = set(city_hexes)
 
     # -----------------------------------------------------------
-    # AUTO-DETECT boundary cells
+    # Detect boundary vs interior
     # -----------------------------------------------------------
     boundary_cells = []
     interior_cells = []
@@ -42,7 +43,6 @@ def load_city_grid(path):
     for cell in city_hexes:
         neighbors = h3.k_ring(cell, 1) - {cell}
 
-        # if ANY neighbor is not in the grid → boundary
         if any(n not in city_hex_set for n in neighbors):
             boundary_cells.append(cell)
         else:
@@ -52,4 +52,7 @@ def load_city_grid(path):
     print(f"   → Boundary cells: {len(boundary_cells)}")
     print(f"   → Interior cells: {len(interior_cells)}")
 
-    return interior_cells, boundary_cells
+    # -----------------------------------------------------------
+    # FIX: Return ALL cells, not only interior ones
+    # -----------------------------------------------------------
+    return city_hexes, boundary_cells

@@ -16,7 +16,11 @@ def load_air_quality_city(city, bucket, mode="TEST"):
     fs = gcsfs.GCSFileSystem()
 
     # Correct path
-    city_folder = f"{bucket}/Open_meteo/{mode}/{city_lower}"
+    city_folder = f"{bucket}/Open_meteo/{city_lower}"
+
+    #run this for test mode
+    #city_folder = f"{bucket}/Open_meteo/{mode}/{city_lower}"
+
     print(f"🔹 Looking for Open-Meteo AQ in: gs://{city_folder}")
 
     # ------------------------------------------------------------------

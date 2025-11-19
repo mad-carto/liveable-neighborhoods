@@ -12,7 +12,7 @@ def load_openaq_city(city, bucket, resolution):
     fs = gcsfs.GCSFileSystem()
 
     base = f"{bucket}/Open_AQ"
-    pattern = f"{base}/{city}*.parquet"
+    pattern = f"{base}/{city}/*.parquet"
     files = fs.glob(pattern)
 
     if not files:
