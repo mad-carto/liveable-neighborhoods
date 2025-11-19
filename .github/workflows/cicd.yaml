@@ -70,7 +70,7 @@ jobs:
         run: |
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/data-ingestion:${IMAGE_TAG}"
           echo "Building $IMAGE"
-          docker build -t "$IMAGE" ./data-ingestion
+          docker build -t "$IMAGE" -f data-ingestion/Dockerfile
           docker push "$IMAGE"
 
       # 5️⃣ Build & push geoprocessing image
