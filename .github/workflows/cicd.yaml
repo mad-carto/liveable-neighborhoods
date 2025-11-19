@@ -74,13 +74,13 @@ jobs:
           docker push "$IMAGE"
 
       # 5️⃣ Build & push geoprocessing image
-      - name: Build & push geoprocessing image
-        # if: steps.detect.outputs.build_geoprocessing == 'true'
-        run: |
-          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/geoprocessing:${IMAGE_TAG}"
-          echo "Building $IMAGE"
-          docker build -t "$IMAGE" ./geoprocessing
-          docker push "$IMAGE"
+      # - name: Build & push geoprocessing image
+      #   # if: steps.detect.outputs.build_geoprocessing == 'true'
+      #   run: |
+      #     IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/geoprocessing:${IMAGE_TAG}"
+      #     echo "Building $IMAGE"
+      #     docker build -t "$IMAGE" ./geoprocessing
+      #     docker push "$IMAGE"
 
       # 6️⃣ Update Composer Airflow variable
       - name: Update Composer Airflow variable INGESTION_IMAGE_TAG
