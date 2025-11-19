@@ -20,9 +20,9 @@ city = "Berlin"
 path_openmeteo = f"Open_meteo/Historical_weather/{city}/"
 path_geoprocessing = "to_define" #To update
 
-#Docker tag
-image_tag_ingestion = Variable.get("INGESTION_IMAGE_TAG")
-image_tag_geoprocessing = Variable.get("GEOPROCESSING_IMAGE_TAG")
+#Docker tag NOT WORKING
+# image_tag_ingestion = Variable.get("INGESTION_IMAGE_TAG")
+# image_tag_geoprocessing = Variable.get("GEOPROCESSING_IMAGE_TAG")
 
 '''
 def check_gcs_files(**context):
@@ -81,7 +81,7 @@ with DAG(
     #Image path to update if necessary
     ingestion_OpenMeteo = DockerOperator(
         task_id="ingestion_OpenMeteo",
-        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:{image_tag_ingestion}",
+        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:latest",
         command="python /app/open_meteo.py",
         auto_remove=True,
         force_pull=True
@@ -89,7 +89,7 @@ with DAG(
     #Image path to update if necessary
     ingestion_OpenAQ = DockerOperator(
         task_id="ingestion_OpenAQ",
-        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:{image_tag_ingestion}",
+        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:latest",
         command="python /app/OpenAQBbox.py",
         auto_remove=True,
         force_pull=True
@@ -97,7 +97,7 @@ with DAG(
     #Image path to update if necessary
     ingestion_Geoprocessing = DockerOperator(
         task_id="ingestion_Geoprocessing",
-        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/geoprocessing:{image_tag_geoprocessing}",
+        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/geoprocessing:latest",
         command="python /app/geoprocessing.py",
         auto_remove=True,
         force_pull=True
