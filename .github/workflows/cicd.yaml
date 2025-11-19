@@ -31,42 +31,23 @@ jobs:
       - name: Configure Docker
         run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev
 
-      # # 3️⃣ Detect changed folders
-      # - name: Detect changed folders
-      #   id: detect
+      # - name: Set up Docker tag
       #   run: |
-      #     CHANGED=$(git diff --name-only origin/main HEAD | cut -d'/' -f1 | sort -u)
-      #     BUILD_DATA_INGESTION="false"
-      #     BUILD_GEOPROCESSING="false"
+      #     # Get short SHA (first 7 chars)
+      #     calculatedSha=$(git rev-parse --short ${{ github.sha }})
+      #     echo "SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
 
-      #     if echo "$CHANGED" | grep -q '^data-ingestion$'; then
-      #       BUILD_DATA_INGESTION="true"
-      #     fi
-      #     if echo "$CHANGED" | grep -q '^geoprocessing$'; then
-      #       BUILD_GEOPROCESSING="true"
-      #     fi
+      #     # Get timestamp in YYYYMMDD-HHMM format
+      #     TIMESTAMP=$(date +'%Y%m%d-%H%M')
 
-      #     echo "build_data_ingestion=$BUILD_DATA_INGESTION" >> $GITHUB_OUTPUT
-      #     echo "build_geoprocessing=$BUILD_GEOPROCESSING" >> $GITHUB_OUTPUT
+      #     # Combine for image tag
+      #     IMAGE_TAG=${TIMESTAMP}-${SHORT_SHA}
 
-      - name: Set up Docker tag
-        run: |
-          # Get short SHA (first 7 chars)
-          calculatedSha=$(git rev-parse --short ${{ github.sha }})
-          echo "SHORT_SHA=$calculatedSha" >> $GITHUB_ENV
-
-          # Get timestamp in YYYYMMDD-HHMM format
-          TIMESTAMP=$(date +'%Y%m%d-%H%M')
-
-          # Combine for image tag
-          IMAGE_TAG=${TIMESTAMP}-${SHORT_SHA}
-
-          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+      #     echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
 
 
       # 4️⃣ Build & push data-ingestion image
       - name: Build & push data-ingestion image
-        # if: steps.detect.outputs.build_data_ingestion == 'true'
         run: |
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/data-ingestion:latest"
           echo "Building $IMAGE"

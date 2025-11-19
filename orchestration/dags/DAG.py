@@ -83,7 +83,7 @@ with DAG(
         task_id="ingestion_OpenMeteo",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:latest",
         command="python /app/open_meteo.py",
-        auto_remove=True,
+        auto_remove='force',
         force_pull=True
     )
     #Image path to update if necessary
@@ -91,7 +91,7 @@ with DAG(
         task_id="ingestion_OpenAQ",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:latest",
         command="python /app/OpenAQBbox.py",
-        auto_remove=True,
+        auto_remove='force',
         force_pull=True
     )
     #Image path to update if necessary
@@ -99,7 +99,7 @@ with DAG(
         task_id="ingestion_Geoprocessing",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/geoprocessing:latest",
         command="python /app/geoprocessing.py",
-        auto_remove=True,
+        auto_remove='force',
         force_pull=True
     )
 
