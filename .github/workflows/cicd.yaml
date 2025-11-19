@@ -31,23 +31,23 @@ jobs:
       - name: Configure Docker
         run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev
 
-      # 3️⃣ Detect changed folders
-      - name: Detect changed folders
-        id: detect
-        run: |
-          CHANGED=$(git diff --name-only origin/main HEAD | cut -d'/' -f1 | sort -u)
-          BUILD_DATA_INGESTION="false"
-          BUILD_GEOPROCESSING="false"
+      # # 3️⃣ Detect changed folders
+      # - name: Detect changed folders
+      #   id: detect
+      #   run: |
+      #     CHANGED=$(git diff --name-only origin/main HEAD | cut -d'/' -f1 | sort -u)
+      #     BUILD_DATA_INGESTION="false"
+      #     BUILD_GEOPROCESSING="false"
 
-          if echo "$CHANGED" | grep -q '^data-ingestion$'; then
-            BUILD_DATA_INGESTION="true"
-          fi
-          if echo "$CHANGED" | grep -q '^geoprocessing$'; then
-            BUILD_GEOPROCESSING="true"
-          fi
+      #     if echo "$CHANGED" | grep -q '^data-ingestion$'; then
+      #       BUILD_DATA_INGESTION="true"
+      #     fi
+      #     if echo "$CHANGED" | grep -q '^geoprocessing$'; then
+      #       BUILD_GEOPROCESSING="true"
+      #     fi
 
-          echo "build_data_ingestion=$BUILD_DATA_INGESTION" >> $GITHUB_OUTPUT
-          echo "build_geoprocessing=$BUILD_GEOPROCESSING" >> $GITHUB_OUTPUT
+      #     echo "build_data_ingestion=$BUILD_DATA_INGESTION" >> $GITHUB_OUTPUT
+      #     echo "build_geoprocessing=$BUILD_GEOPROCESSING" >> $GITHUB_OUTPUT
 
       - name: Set up Docker tag
         run: |
@@ -66,7 +66,7 @@ jobs:
 
       # 4️⃣ Build & push data-ingestion image
       - name: Build & push data-ingestion image
-        if: steps.detect.outputs.build_data_ingestion == 'true'
+        # if: steps.detect.outputs.build_data_ingestion == 'true'
         run: |
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/data-ingestion:${IMAGE_TAG}"
           echo "Building $IMAGE"
@@ -75,7 +75,7 @@ jobs:
 
       # 5️⃣ Build & push geoprocessing image
       - name: Build & push geoprocessing image
-        if: steps.detect.outputs.build_geoprocessing == 'true'
+        # if: steps.detect.outputs.build_geoprocessing == 'true'
         run: |
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/geoprocessing:${IMAGE_TAG}"
           echo "Building $IMAGE"
@@ -84,7 +84,7 @@ jobs:
 
       # 6️⃣ Update Composer Airflow variable
       - name: Update Composer Airflow variable INGESTION_IMAGE_TAG
-        if: steps.detect.outputs.build_data_ingestion == 'true'
+        # if: steps.detect.outputs.build_data_ingestion == 'true'
         env:
           IMAGE_TAG: ${{ env.IMAGE_TAG }}
           GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
@@ -98,7 +98,7 @@ jobs:
 
       # 6️⃣ Update Composer Airflow variable
       - name: Update Composer Airflow variable GEOPROCESSING_IMAGE_TAG
-        if: steps.detect.outputs.build_geoprocessing == 'true'
+        # if: steps.detect.outputs.build_geoprocessing == 'true'
         env:
           IMAGE_TAG: ${{ env.IMAGE_TAG }}
           GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
