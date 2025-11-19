@@ -44,4 +44,4 @@ jobs:
           gcloud composer environments storage dags import \
           --environment $COMPOSER_ENV \
           --location $GCP_REGION \
-          --source= "orchestration/dags/DAG.py"
+          --source="orchestration/dags/DAG.py"
