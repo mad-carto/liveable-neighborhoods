@@ -10,7 +10,6 @@ from airflow.providers.google.cloud.operators.bigquery import BigQueryInsertJobO
 from airflow.providers.google.cloud.transfers.gcs_to_bigquery import GCSToBigQueryOperator
 from airflow.models import Variable
 
-# AIRFLOW_HOME = os.getenv("AIRFLOW_HOME")
 
 # Google Cloud variables
 project_id = "liveable-neighbourhoods"
