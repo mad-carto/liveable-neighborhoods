@@ -1,13 +1,11 @@
 import rasterio
-from rasterio.merge import merge
+from rasterio.windows import from_bounds
 from rasterio.mask import mask
-from rasterio.shutil import copy as rio_copy
+from shapely.geometry import mapping
+import requests
 from pathlib import Path
+import numpy as np
 
-
-# ------------------------------------------------------------
-# Convert S3 → HTTPS
-# ------------------------------------------------------------
 
 def s3_to_https(href: str) -> str:
     s3_prefix = "s3://esa-worldcover/"
@@ -16,158 +14,162 @@ def s3_to_https(href: str) -> str:
     return href
 
 
-# ------------------------------------------------------------
-# Detect correct raster asset from STAC item
-# ------------------------------------------------------------
-
 def get_raster_asset(item):
-    """
-    Return the primary ESA WorldCover raster asset.
-
-    We filter assets by STAC 'roles':
-        - roles=["data"] → land cover raster
-        - roles=["metadata"], ["quality"], etc. → ignore
-    """
-    # 1. Prefer assets labeled as "data"
     for key, asset in item.assets.items():
         roles = asset.roles or []
         if "data" in roles:
             return key
 
-    # 2. Fallback: TIFF-like file
     for key, asset in item.assets.items():
         mt = asset.media_type or ""
-        if "tif" in mt.lower() or "image/tiff" in mt.lower():
+        if "tif" in mt.lower():
             return key
 
-    raise ValueError(
-        f"No valid raster asset found in item {item.id}. "
-        f"Assets: {list(item.assets.keys())}"
-    )
+    raise ValueError("No raster asset found")
 
-
-# ------------------------------------------------------------
-# Download tiles
-# ------------------------------------------------------------
 
 def download_tiles(items, tmp_dir):
     tmp_dir = Path(tmp_dir)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     paths = []
 
     for item in items:
         asset_key = get_raster_asset(item)
-        asset = item.assets[asset_key]
+        href = s3_to_https(item.assets[asset_key].get_absolute_href())
 
-        href = s3_to_https(asset.get_absolute_href())
+        local_path = tmp_dir / f"{item.id}.tif"
 
-        print(f"⬇️  Downloading: {href}")
+        if not local_path.exists():
+            print(f"⬇️  Downloading: {href}")
+            r = requests.get(href, stream=True)
+            r.raise_for_status()
+            with open(local_path, "wb") as f:
+                for chunk in r.iter_content(1024 * 1024):
+                    f.write(chunk)
 
-        out_path = tmp_dir / f"{item.id}.tif"
-        rio_copy(href, out_path)
-        paths.append(out_path)
+        paths.append(local_path)
 
     return paths
 
 
-# ------------------------------------------------------------
-# Mosaic tiles
-# ------------------------------------------------------------
+def read_window_from_tile(tile_path, geom):
+    """Read only the portion of the raster overlapping the geometry."""
+    with rasterio.open(tile_path) as src:
+        minx, miny, maxx, maxy = geom.bounds
+        window = from_bounds(minx, miny, maxx, maxy, src.transform)
+        window = window.intersection(src.window(*src.bounds))
 
-def mosaic_tiles(tiff_paths):
-    srcs = [rasterio.open(p) for p in tiff_paths]
+        if window.width <= 0 or window.height <= 0:
+            return None, None, None
 
-    mosaic, transform = merge(srcs)   # may return 3D or 4D
+        data = src.read(1, window=window)
+        transform = src.window_transform(window)
 
-    # -------------------------------
-    # FIX: remove all singleton dims
-    # -------------------------------
-    mosaic = mosaic.squeeze()
-    print("🔍 RAW mosaic shape returned by merge():", mosaic.shape)
-
-    # mosaic should now be 2D or 3D
-    # Ensure it’s shaped (1, H, W)
-    if mosaic.ndim == 2:
-        mosaic = mosaic.reshape(1, mosaic.shape[0], mosaic.shape[1])
-    elif mosaic.ndim != 3:
-        raise ValueError(f"Unexpected mosaic shape after squeeze: {mosaic.shape}")
-
-    # Prepare profile
-    profile = srcs[0].profile.copy()
-    profile.update({
-        "height": mosaic.shape[1],
-        "width": mosaic.shape[2],
-        "transform": transform,
-        "count": 1,
-        "dtype": mosaic.dtype,
-    })
-
-    for s in srcs:
-        s.close()
-
-    return mosaic, transform, profile
+        return data, transform, src.profile
 
 
+def mosaic_by_hand(tile_windows):
+    """
+    Memory-safe mosaic builder that avoids all off-by-one issues by:
+      - snapping every tile to a shared pixel grid,
+      - computing exact integer extents, and
+      - resizing the mosaic accordingly.
+    """
 
-# ------------------------------------------------------------
-# Clip mosaic
-# ------------------------------------------------------------
+    resx = tile_windows[0][2]["transform"][0]
+    resy = -tile_windows[0][2]["transform"][4]
 
-def clip_mosaic(mosaic, transform, profile, geom, tmp_dir):
-    tmp_dir = Path(tmp_dir)
-    tmp_dir.mkdir(exist_ok=True, parents=True)
+    # Gather tile extents in geographic space
+    extents = []
+    for data, transform, profile in tile_windows:
+        h, w = data.shape
 
-    mosaic_path = tmp_dir / "mosaic.tif"
-    clipped_path = tmp_dir / "clipped.tif"
+        xmin = transform[2]
+        xmax = transform[2] + w * resx
 
-    # ---- Save mosaic to disk (NOT MemoryFile) ----
-    profile.update({
-        "height": mosaic.shape[1],
-        "width": mosaic.shape[2],
-        "transform": transform,
-        "count": 1,
-        "dtype": mosaic.dtype,
-    })
+        ymax = transform[5]
+        ymin = transform[5] - h * resy
 
-    with rasterio.open(mosaic_path, "w", **profile) as dst:
-        dst.write(mosaic[0], 1)
+        extents.append((xmin, ymin, xmax, ymax))
 
-    # ---- Now open the mosaic from disk and clip it ----
-    with rasterio.open(mosaic_path) as src:
-        out_image, out_transform = mask(
-            src, [geom.__geo_interface__], crop=True
-        )
-        out_meta = src.meta.copy()
+    # Compute global mosaic extent
+    all_xmin = min(e[0] for e in extents)
+    all_ymin = min(e[1] for e in extents)
+    all_xmax = max(e[2] for e in extents)
+    all_ymax = max(e[3] for e in extents)
 
-    out_meta.update({
-        "height": out_image.shape[1],
-        "width": out_image.shape[2],
+    # Compute mosaic size using integer math
+    width = int(round((all_xmax - all_xmin) / resx))
+    height = int(round((all_ymax - all_ymin) / resy))
+
+    mosaic = np.full((height, width), 255, dtype=np.uint8)
+
+    # Place each tile
+    for (data, transform, profile), (xmin, ymin, xmax, ymax) in zip(tile_windows, extents):
+        h, w = data.shape
+
+        col0 = int(round((xmin - all_xmin) / resx))
+        row0 = int(round((all_ymax - ymax) / resy))
+
+        # Ensure slice matches exactly
+        mosaic[row0:row0 + h, col0:col0 + w] = data
+
+    # Output transform
+    out_transform = rasterio.transform.from_origin(all_xmin, all_ymax, resx, resy)
+
+    out_profile = tile_windows[0][2].copy()
+    out_profile.update({
+        "height": height,
+        "width": width,
         "transform": out_transform,
         "count": 1,
+        "dtype": mosaic.dtype,
     })
 
-    # ---- Save clipped result ----
-    with rasterio.open(clipped_path, "w", **out_meta) as dst:
-        dst.write(out_image[0], 1)
+    return mosaic, out_transform, out_profile
 
-    # Cleanup mosaic file
-    mosaic_path.unlink(missing_ok=True)
 
-    return clipped_path
-
-# ------------------------------------------------------------
-# Combined step
-# ------------------------------------------------------------
 
 def download_and_clip_worldcover(items, geom, tmp_dir):
     tmp_dir = Path(tmp_dir)
-    tmp_dir.mkdir(exist_ok=True, parents=True)
+    tmp_dir.mkdir(parents=True, exist_ok=True)
 
+    # 1) Download tiles
     tiff_paths = download_tiles(items, tmp_dir)
-    mosaic, transform, profile = mosaic_tiles(tiff_paths)
-    clipped = clip_mosaic(mosaic, transform, profile, geom, tmp_dir)
 
+    # 2) Read minimal windows only
+    windows = []
     for p in tiff_paths:
-        try: p.unlink()
-        except: pass
+        data, transform, profile = read_window_from_tile(p, geom)
+        if data is not None:
+            windows.append((data, transform, profile))
 
-    return clipped
+    if not windows:
+        raise RuntimeError("No overlapping data found")
+
+    # 3) Mosaic minimal windows
+    mosaic, transform, profile = mosaic_by_hand(windows)
+
+    # 4) Write temporary mosaic
+    mosaic_path = tmp_dir / "mosaic_tmp.tif"
+    with rasterio.open(mosaic_path, "w", **profile) as dst:
+        dst.write(mosaic, 1)
+
+    # 5) Clip to exact geometry
+    with rasterio.open(mosaic_path) as src:
+        out, out_transform = mask(src, [mapping(geom)], crop=True)
+        out_meta = src.meta.copy()
+        out_meta.update({
+            "height": out.shape[1],
+            "width": out.shape[2],
+            "transform": out_transform
+        })
+
+    clipped_path = tmp_dir / "clipped.tif"
+    with rasterio.open(clipped_path, "w", **out_meta) as dst:
+        dst.write(out[0], 1)
+
+    # cleanup
+    mosaic_path.unlink(missing_ok=True)
+
+    return clipped_path
