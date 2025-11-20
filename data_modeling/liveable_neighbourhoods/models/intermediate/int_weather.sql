@@ -12,7 +12,7 @@ h3_cell
 , avg(hourly_rain) as avg_rain
 , avg(hourly_snowfall) as avg_snowfall
 , avg(hourly_snow_depth) as avg_snow_depth
-, avg(hourly_relative_humidity_2m) as avg_relative humidity
+, avg(hourly_relative_humidity_2m) as avg_relative_humidity
 , avg(hourly_dew_point_2m) as avg_dew_point
 , avg(hourly_surface_pressure) as avg_pressure
 , avg(hourly_cloud_cover) as avg_cloud_cover
