@@ -1,0 +1,12 @@
+[server]
+port = 8080
+enableCORS = false
+enableXsrfProtection = false
+address = "0.0.0.0"
+
+[theme]
+base = "dark"
+primaryColor = "#003f5c"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f5f5"
+textColor = "#000000"
