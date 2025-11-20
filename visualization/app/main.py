@@ -24,25 +24,14 @@ cities = load_cities()
 city = st.sidebar.selectbox("Select city", cities)# ------------------------------------------------------------
 # PAGE CONFIG
 # ------------------------------------------------------------
-st.set_page_config(page_title="Greenness Explorer", layout="wide")
-st.title(f"🌿 Greenness Index — How Green Is {city}?")
+st.set_page_config(
+    page_title="🏡Liveable Neighbourhoods",
+    page_icon="",   # ← your emoji here
+    layout="wide"
+)
+st.title(f"🏡 Liveable Neighbourhoods")
+st.subheader(f"🌿 How green is your neighbourhood in {city}?")
 
-# ------------------------------------------------------------
-# NAVIGATION HELPER
-# ------------------------------------------------------------
-def go_to(page_name: str):
-    st.session_state["nav_page"] = page_name
-    st.experimental_rerun()
-
-
-# ------------------------------------------------------------
-# SIDEBAR NAVIGATION
-# ------------------------------------------------------------
-st.sidebar.markdown("## Navigation")
-if st.sidebar.button("🌫️ Air Quality"):
-    go_to("airquality")
-if st.sidebar.button("🔥 Summer Heat"):
-    go_to("weather")
 
 
 # ------------------------------------------------------------
@@ -81,6 +70,15 @@ Low vegetation &nbsp;&nbsp;→&nbsp;&nbsp; High vegetation
 </div>
 """, unsafe_allow_html=True)
 
+st.sidebar.markdown(
+    """
+    <div style='text-align:center; font-size:12px; margin-top:40px; opacity:0.7;'>
+        The Greeness Index was calculated based on data from © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
+        processed by the ESA WorldCover consortium
+    </div>
+    """,
+    unsafe_allow_html=True
+)
 
 # ------------------------------------------------------------
 # LOAD GREEN INDEX DATA
@@ -205,12 +203,12 @@ lines = []
 for col in cols:
     label = EMOJIS[col]
     value = pct[col]
-    lines.append(f"**{label}:** {value}%")
+    lines.append(f"{label}: {value}%")
 
 summary_text = "<br>".join(lines)
 
 st.markdown(f"""
-<div style='font-size:16px; line-height:1.6;'>
+<div style='font-size:22px; line-height:1.6;'>
 {summary_text}
 </div>
 """, unsafe_allow_html=True)

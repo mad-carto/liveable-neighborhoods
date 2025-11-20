@@ -25,28 +25,19 @@ city = st.sidebar.selectbox("Select city", cities)
 # ------------------------------------------------------------
 # PAGE CONFIG
 # ------------------------------------------------------------
-st.set_page_config(page_title="Weather Explorer", layout="wide")
-st.title(f" 🌫️ How poluted was last summer in {city}?")
+st.set_page_config(
+    page_title="🏡Liveable Neighbourhoods",
+    page_icon="",   # ← your emoji here
+    layout="wide"
+)
+st.title(f"🔥 Heat Exposure in {city}")
+st.subheader(f"Summer 2025")
 
-#-----------------------------------------------------------
-# NAVIGATION HELPER
-#-----------------------------------------------------------
-def go_to(page_name: str):
-    st.session_state["nav_page"] = page_name
-    st.experimental_rerun()
-
-st.sidebar.markdown("## Navigation")
-
-if st.sidebar.button("🌿 Greenness Index"):
-    go_to("home")
-
-if st.sidebar.button("🔥 Summer Heat"):
-    go_to("weather")
 # ------------------------------------------------------------
-# SIDEBAR — AQ LEGEND
+# SIDEBAR — TEMPERATURE LEGEND
 # ------------------------------------------------------------
 
-st.sidebar.markdown("### Air Quality Index")
+st.sidebar.markdown("### 🌡️ Temperature Scale (°C)")
 
 legend_css = """
 <style>
@@ -101,7 +92,7 @@ st.sidebar.markdown(
 # ------------------------------------------------------------
 @st.cache_data
 def load_weather(city):
-    sql = load_sql("app/sql/air_quality.sql")
+    sql = load_sql("app/sql/weather.sql")
     params = [bigquery.ScalarQueryParameter("city", "STRING", city)]
     df = run_query(sql, params=params)
 
@@ -188,8 +179,8 @@ layer = pdk.Layer(
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation=metric,
-    elevation_scale=10,         # visible but not too high
-    extruded=False,
+    elevation_scale=20,         # visible but not too high
+    extruded=True,
     pickable=True,
     opacity=0.70,
 )
@@ -206,7 +197,7 @@ deck = pdk.Deck(
     layers=[layer],
     initial_view_state=view_state,
     tooltip={"text": f"Temperature: {{{metric}}} °C"},
-    map_style="	https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+    map_style="https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
 )
 
 st.pydeck_chart(deck)
@@ -215,7 +206,7 @@ st.pydeck_chart(deck)
 # ------------------------------------------------------------
 # TIME SERIES CHART
 # ------------------------------------------------------------
-st.subheader("📈 Polutans Evolution Over Summer Days")
+st.subheader("📈 Temperature Evolution Over Summer Days")
 
 df_timeseries = df.groupby("date")[metric].mean().reset_index()
 df_timeseries["date"] = pd.to_datetime(df_timeseries["date"])
