@@ -116,7 +116,7 @@ def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client)
     response = client.weather_api(url, params=params)[0]
     hourly = response.Hourly()
 
-    local_tz = response.Timezone()
+    local_tz = response.Timezone().decode('utf-8')
     print(f'local_tz: {local_tz}')
 
     # Time index
