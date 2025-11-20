@@ -99,7 +99,7 @@ def load_city_geoparquet(bucket_name, city):
 # -----------------------------------------------------
 # FETCH WEATHER / AIR QUALITY FOR FULL RANGE
 # -----------------------------------------------------
-def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client):
+def fetch_hourly_weather(url, measures, variable_names, city, lat, lon, h3_id, client):
     """
     Fetches the full time range: START_DATE → END_DATE.
     Adds utc_datetime and local_datetime.
@@ -116,7 +116,7 @@ def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client)
     response = client.weather_api(url, params=params)[0]
     hourly = response.Hourly()
 
-    local_tz = response.Timezone()
+    local_tz = response.Timezone().decode('utf-8')
     print(f'local_tz: {local_tz}')
 
     # Time index
@@ -131,6 +131,7 @@ def fetch_hourly_weather(url, measures, variable_names, lat, lon, h3_id, client)
         "local_datetime": date_index,
         "timezone": local_tz,
         "h3_cell": h3_id,
+        "city": city,
         "lat": lat,
         "lon": lon,
     })
@@ -187,6 +188,7 @@ if __name__ == "__main__":
                 AQ_API_URL,
                 AQ_MEASURES,
                 AQ_VARIABLES,
+                city,
                 row.centroid_lat,
                 row.centroid_lon,
                 row.h3_cell,

@@ -69,14 +69,39 @@ def test_single_city():
         client = create_openmeteo_client()
 
         # 6. Make the request using the FULL DATE RANGE
+        # df = fetch_hourly_weather(
+        #     url="https://air-quality-api.open-meteo.com/v1/air-quality",
+        #     measures=["pm2_5", "nitrogen_dioxide", "ozone"],
+        #     variable_names=[
+        #         "hourly_pm2_5",
+        #         "hourly_nitrogen_dioxide",
+        #         "hourly_ozone"
+        #     ],
+        #     lat=lat,
+        #     lon=lon,
+        #     h3_id=h3_id,
+        #     client=client
+        # )
+
         df = fetch_hourly_weather(
-            url="https://air-quality-api.open-meteo.com/v1/air-quality",
-            measures=["pm2_5", "nitrogen_dioxide", "ozone"],
+            url="https://archive-api.open-meteo.com/v1/archive",
+            measures=[
+    "temperature_2m", "apparent_temperature", "precipitation", "rain",
+    "snowfall", "snow_depth", "relative_humidity_2m", "dew_point_2m",
+    "surface_pressure", "cloud_cover", "cloud_cover_low", "cloud_cover_mid",
+    "cloud_cover_high", "et0_fao_evapotranspiration", "wind_speed_10m",
+    "wind_speed_100m", "wind_direction_10m", "wind_direction_100m",
+    "wind_gusts_10m"
+],
             variable_names=[
-                "hourly_pm2_5",
-                "hourly_nitrogen_dioxide",
-                "hourly_ozone"
-            ],
+    "hourly_temperature_2m", "hourly_apparent_temperature", "hourly_precipitation", "hourly_rain",
+    "hourly_snowfall", "hourly_snow_depth", "hourly_relative_humidity_2m", "hourly_dew_point_2m",
+    "hourly_surface_pressure", "hourly_cloud_cover", "hourly_cloud_cover_low", "hourly_cloud_cover_mid",
+    "hourly_cloud_cover_high", "hourly_et0_fao_evapotranspiration", "hourly_wind_speed_10m",
+    "hourly_wind_speed_100m", "hourly_wind_direction_10m", "hourly_wind_direction_100m",
+    "hourly_wind_gusts_10m"
+],
+            city=test_city,
             lat=lat,
             lon=lon,
             h3_id=h3_id,
@@ -90,7 +115,8 @@ def test_single_city():
         print()
 
         # 8. Upload to a TEST folder
-        blob = f"Open_meteo/TEST/{test_city}/{END_DATE}/{h3_id}.parquet"
+        # blob = f"Open_meteo/Air_quality/{test_city}/{END_DATE}/{h3_id}.parquet"
+        blob = f"Open_meteo/Historical_weather/{test_city}/{END_DATE}/{h3_id}.parquet"
 
         print(f"\n🚀 Uploading test parquet to: {blob}")
         save_parquet_to_gcs(BUCKET, df, blob)
