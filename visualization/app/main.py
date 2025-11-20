@@ -4,7 +4,7 @@ import pydeck as pdk
 from google.cloud import bigquery
 from h3 import h3
 
-from app.bq import run_query, load_sql
+from bq import run_query, load_sql
 
 
 
@@ -72,7 +72,21 @@ Low vegetation &nbsp;&nbsp;→&nbsp;&nbsp; High vegetation
 
 st.sidebar.markdown(
     """
-    <div style='text-align:center; font-size:12px; margin-top:40px; opacity:0.7;'>
+    <div style="margin-top: 40px; font-size: 12px; color: #66CC99; font-weight: 600;">
+        Authors:<br>
+        Madalina Gugulica<br>
+        Guilhem Dubernet Paixão de Paula Aranha<br>
+        Julien Gaudemer
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+
+
+st.sidebar.markdown(
+    """
+    <div style='text-align:center; font-size:12px; margin-top:60px; opacity:0.7;'>
         The Greeness Index was calculated based on data from © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
         processed by the ESA WorldCover consortium
     </div>

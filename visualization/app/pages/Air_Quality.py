@@ -3,7 +3,7 @@ import pandas as pd
 import pydeck as pdk
 from google.cloud import bigquery
 from h3 import h3
-from app.bq import run_query, load_sql
+from bq import run_query, load_sql
 
 # =====================================================================================
 # PAGE CONFIG — MUST BE FIRST

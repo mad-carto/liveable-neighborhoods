@@ -1,19 +1,30 @@
 FROM python:3.12-slim
 
-WORKDIR /app
-
-RUN apt-get update && apt-get install -y \
+# OS dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    curl \
+    libgeos-dev \
+    gcc \
     && rm -rf /var/lib/apt/lists/*
 
-COPY pyproject.toml /app/
+# Work at /app (NOT /app/app)
+WORKDIR /app
 
-RUN pip install poetry && \
-    poetry config virtualenvs.create false && \
-    poetry install --no-interaction --no-ansi
+# Copy Poetry configuration
+COPY pyproject.toml poetry.lock* ./
 
-COPY app/ /app/app/
+# Install Poetry
+RUN pip install --no-cache-dir poetry && \
+    poetry config virtualenvs.create false
 
+# Install dependencies only (do NOT install the project itself)
+RUN poetry install --without dev --no-root --no-interaction --no-ansi
+
+# Copy the full application
+COPY . .
+
+# Cloud Run port
 EXPOSE 8080
+
+# Run Streamlit
 CMD ["streamlit", "run", "app/main.py", "--server.port=8080", "--server.address=0.0.0.0"]
