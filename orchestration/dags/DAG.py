@@ -149,20 +149,20 @@ with DAG(
         }
     )
 
-    # dbt directory to update
-#    dbt_run_stagging_task=DockerOperator(
+# #     dbt directory to update
+#     dbt_run_stagging_task=DockerOperator(
 #        task_id="dbt_stagging",
 #        image="gcr.io/ton-projet/ton-image:latest",
 #        command="dbt run --project-dir /app/dbt_stagging",
 #    )
-    # dbt directory to update
-#    dbt_run_intermediate_task=DockerOperator(
+# #     dbt directory to update
+#     dbt_run_intermediate_task=DockerOperator(
 #        task_id="dbt_stagging",
 #        image="gcr.io/ton-projet/ton-image:latest",
 #        command="dbt run --project-dir /app/dbt_stagging",
 #    )
-    # dbt directory to update
-#    dbt_run_mart_task=DockerOperator(
+# #     dbt directory to update
+#     dbt_run_mart_task=DockerOperator(
 #        task_id="dbt_stagging",
 #        image="gcr.io/ton-projet/ton-image:latest",
 #        command="dbt run --project-dir /app/dbt_stagging",

@@ -8,7 +8,6 @@ WORKDIR /app
 
 COPY gcs_utils gcs_utils
 COPY open_meteo.py ./
-COPY Berlin_h3_res7_centroids.csv ./
 COPY OpenAQBbox.py ./
 
 COPY pyproject.toml poetry.lock ./
