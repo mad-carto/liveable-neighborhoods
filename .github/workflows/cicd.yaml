@@ -44,5 +44,5 @@ jobs:
         run: |
           IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${ARTIFACT_REPO}/geoprocessing:latest"
           echo "Building $IMAGE"
-          docker build -t "$IMAGE" ./geoprocessing
+          docker build ./geoprocessing -t "$IMAGE"
           docker push "$IMAGE"
