@@ -64,7 +64,7 @@ with DAG(
     ingestion_OpenMeteo = DockerOperator(
         task_id="ingestion_OpenMeteo",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data_ingestion:latest",
-        command="poetry run python /app/open_meteo.py",
+        command="poetry run python open_meteo.py",
         auto_remove='force',
         force_pull=True
     )
@@ -72,7 +72,7 @@ with DAG(
     ingestion_OpenAQ = DockerOperator(
         task_id="ingestion_OpenAQ",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data_ingestion:latest",
-        command="poetry run python /app/OpenAQBbox.py",
+        command="poetry run python OpenAQBbox.py",
         auto_remove='force',
         force_pull=True
     )
@@ -80,7 +80,7 @@ with DAG(
     ingestion_Geoprocessing = DockerOperator(
         task_id="ingestion_Geoprocessing",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/geoprocessing:latest",
-        command="poetry run python /app/AQ_geoprocessing.py",
+        command="poetry run python AQ_geoprocessing.py",
         auto_remove='force',
         force_pull=True
     )
@@ -129,7 +129,7 @@ with DAG(
     dbt_run_task=DockerOperator(
         task_id="dbt_sta_int_mart",
         image="europe-west1-docker.pkg.dev/{project_id}/airflow-repository/dbt:latest",
-        command="dbt run --project-dir /app/dbt_stagging",
+        command="cd liveable_neighbourhoods && poetry run dbt run",
     )
 
 
