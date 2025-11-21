@@ -15,13 +15,15 @@ from bq import run_query, load_sql
 def load_cities():
     sql = """
         SELECT DISTINCT city
-        FROM `liveable-neighbourhoods.liveable_NH_raw_data.land_cover`
+        FROM `liveable-neighbourhoods.dev_liveable_NH_raw_data.land_cover`
         ORDER BY city
     """
     return run_query(sql)["city"].tolist()
 
 cities = load_cities()
-city = st.sidebar.selectbox("Select city", cities)# ------------------------------------------------------------
+city = st.sidebar.selectbox("Select city", cities)
+
+# ------------------------------------------------------------
 # PAGE CONFIG
 # ------------------------------------------------------------
 st.set_page_config(
@@ -73,7 +75,7 @@ Low vegetation &nbsp;&nbsp;→&nbsp;&nbsp; High vegetation
 st.sidebar.markdown(
     """
     <div style="margin-top: 40px; font-size: 12px; color: #66CC99; font-weight: 600;">
-        Authors:<br>
+        © <br>
         Madalina Gugulica<br>
         Guilhem Dubernet Paixão de Paula Aranha<br>
         Julien Gaudemer
@@ -87,8 +89,8 @@ st.sidebar.markdown(
 st.sidebar.markdown(
     """
     <div style='text-align:center; font-size:12px; margin-top:60px; opacity:0.7;'>
-        The Greeness Index was calculated based on data from © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
-        processed by the ESA WorldCover consortium
+        The Greeness Index was calculated based on data from <i>ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
+        processed by the ESA WorldCover consortium </i>
     </div>
     """,
     unsafe_allow_html=True
@@ -154,10 +156,10 @@ layer = pdk.Layer(
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation="green_index",
-    elevation_scale=200,
+    elevation_scale=1000,
     extruded=True,
     pickable=True,
-    opacity=0.7,
+    opacity=0.8,
 )
 
 view_state = pdk.ViewState(

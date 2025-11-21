@@ -13,7 +13,7 @@ from bq import run_query, load_sql
 def load_cities():
     sql = """
         SELECT DISTINCT city
-        FROM `liveable-neighbourhoods.dbt_liveable_neighbourhoods.int_weather`
+        FROM `liveable-neighbourhoods.dbt_dev_liveable_neighbourhoods.int_weather`
         ORDER BY city
     """
     return run_query(sql)["city"].tolist()
@@ -52,7 +52,7 @@ legend_css = """
         rgb(254,217,118) 35%,
         rgb(254,178,76) 55%,
         rgb(253,141,60) 75%,
-        rgb(227,26,28) 100%
+        rgb(128,0,38) 100%
     );
     border: 1px solid #444;
 }
@@ -71,7 +71,7 @@ st.sidebar.markdown("<div class='sidebar-legend'></div>", unsafe_allow_html=True
 # Labels
 st.sidebar.markdown("""
 <div class='legend-row'>
-< 22°C &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 22–28°C &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; > 28°C
+< 22°C &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 22–28°C &nbsp;&nbsp;&nbsp; 28-32°C &nbsp;&nbsp;&nbsp; > 32°C
 </div>
 """, unsafe_allow_html=True)
 
@@ -95,7 +95,6 @@ def load_weather(city):
     sql = load_sql("app/sql/weather.sql")
     params = [bigquery.ScalarQueryParameter("city", "STRING", city)]
     df = run_query(sql, params=params)
-
     df["local_datetime"] = pd.to_datetime(df["local_datetime"])
     df["date"] = df["local_datetime"].dt.date
     return df
@@ -127,7 +126,7 @@ if df_day.empty:
 # ------------------------------------------------------------
 # METRIC
 # ------------------------------------------------------------
-metric = "avg_temp"
+metric = "max_app_temp"
 df_day[metric] = df_day[metric].round(2)
 
 
@@ -139,7 +138,6 @@ df_day["h3_cell"] = df_day.apply(
     axis=1
 )
 
-
 # ------------------------------------------------------------
 # MANUAL TEMPERATURE CLASSES
 # ------------------------------------------------------------
@@ -148,8 +146,8 @@ COLOR_CLASSES = [
     (20, 22, (255, 237, 160)),
     (22, 25, (254, 217, 118)),
     (25, 28, (254, 178, 76)),
-    (28, 30, (253, 141, 60)),
-    (30, 40, (227, 26, 28)),     # deep heat red
+    (28, 32, (253, 141, 60)),
+    (32, 40, (128,0,38)),     # deep heat red
 ]
 
 
@@ -163,6 +161,19 @@ def classify_temp(v: float):
 
 df_day["color"] = df_day[metric].apply(classify_temp)
 
+# =====================================================================================
+# HOTTEST DAY
+# =====================================================================================
+
+max_row = df.loc[df["max_app_temp"].idxmax()]
+max_app_temp = max_row["max_app_temp"]
+max_date = max_row["local_datetime"].date()
+
+st.metric(
+    "🥵 Hottest Day",
+    f"{int(max_app_temp)} °C",
+    f"Occurred on {max_date}"
+)
 
 # ------------------------------------------------------------
 # MAP DATA
@@ -179,7 +190,7 @@ layer = pdk.Layer(
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation=metric,
-    elevation_scale=20,         # visible but not too high
+    elevation_scale=30,         # visible but not too high
     extruded=True,
     pickable=True,
     opacity=0.70,
@@ -189,7 +200,7 @@ view_state = pdk.ViewState(
     latitude=df_map["lat"].mean(),
     longitude=df_map["lon"].mean(),
     zoom=9,
-    pitch=35,
+    pitch=45,
     bearing=20
 )
 
@@ -206,7 +217,7 @@ st.pydeck_chart(deck)
 # ------------------------------------------------------------
 # TIME SERIES CHART
 # ------------------------------------------------------------
-st.subheader("📈 Temperature Evolution Over Summer Days")
+st.subheader(f"📈 Temperature Evolution in {city}")
 
 df_timeseries = df.groupby("date")[metric].mean().reset_index()
 df_timeseries["date"] = pd.to_datetime(df_timeseries["date"])

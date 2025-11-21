@@ -8,5 +8,6 @@ SELECT
     pm25_average,
     lat,
     lon
-FROM `liveable-neighbourhoods.liveable_NH_raw_data.air_quality`
+FROM `liveable-neighbourhoods.dbt_dev_liveable_neighbourhoods.stg_air_quality`
+WHERE city = city
 ORDER BY datetime_utc;

@@ -115,7 +115,7 @@ def compute_aqi(conc, pollutant):
 def load_cities():
     sql = """
         SELECT DISTINCT city
-        FROM `liveable-neighbourhoods.liveable_NH_raw_data.air_quality`
+        FROM `liveable-neighbourhoods.dbt_dev_liveable_neighbourhoods.stg_air_quality`
         ORDER BY city
     """
     return run_query(sql)["city"].tolist()
@@ -139,10 +139,14 @@ def load_data(city):
     df["latitude"] = df["lat"]
     df["longitude"] = df["lon"]
     df["datetime_utc"] = pd.to_datetime(df["datetime_utc"])
+    df['o3_average'] = df['o3_average'].round(2)
+    df['no2_average'] = df['no2_average'].round(2)
+    df['pm25_average'] = df['pm25_average'].round(2)
     df["h3_cell"] = df.apply(lambda r: h3.geo_to_h3(r.latitude, r.longitude, 7), axis=1)
     return df
 
 df = load_data(city)
+
 
 # =====================================================================================
 # FIX H3 (your explicit request – KEEP THIS)
@@ -241,7 +245,7 @@ layer = pdk.Layer(
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation=selected_layer,
-    elevation_scale=10,
+    elevation_scale=30,
     extruded=True,
     pickable=True,
     opacity=0.8,
@@ -308,7 +312,7 @@ with st.expander("📘 EPA Breakpoint Reference Table"):
 # TIME SERIES — SELECTABLE
 # =====================================================================================
 
-st.subheader("📈 Time Series Trends")
+st.subheader(f"📈 Temporal Evolution of Air Quality in {city}")
 
 graph_options = {
     "Combined AQI": "aqi",
@@ -317,7 +321,7 @@ graph_options = {
     "O₃ (ppb)": "o3_average",
 }
 
-selected_graph = st.radio("Select time series", list(graph_options.keys()))
+selected_graph = st.radio("Select indicator", list(graph_options.keys()))
 
 col = graph_options[selected_graph]
 ts = df.groupby("datetime_utc")[col].mean().reset_index()

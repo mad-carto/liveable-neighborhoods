@@ -4,10 +4,8 @@ SELECT
     lat,
     lon,
     local_datetime,
-    avg_temp,
-    avg_app_temp,
-    avg_precipitation,
-    avg_rain,
-    avg_snowfall
-FROM `liveable-neighbourhoods.dbt_liveable_neighbourhoods.int_weather`
+    max_temp,
+    max_app_temp
+FROM `liveable-neighbourhoods.dbt_dev_liveable_neighbourhoods.int_weather`
+WHERE city = city
 ORDER BY local_datetime;

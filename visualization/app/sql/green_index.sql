@@ -21,5 +21,5 @@ SELECT
         (trees_m2 + grassland_m2 + cropland_m2 +
          built_m2 + bare_m2 + water_m2 + wetland_m2)
     ) AS green_index
-FROM `liveable-neighbourhoods.liveable_NH_raw_data.land_cover`
+FROM `liveable-neighbourhoods.dev_liveable_NH_raw_data.land_cover`
 WHERE city = city;
