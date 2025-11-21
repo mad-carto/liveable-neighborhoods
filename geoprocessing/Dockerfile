@@ -11,4 +11,6 @@ COPY AQ_geoprocessing.py ./
 
 COPY pyproject.toml poetry.lock ./
 
-RUN pip3 install --upgrade --no-cache-dir pip && pip3 install poetry && poetry install --only main
+RUN pip3 install --upgrade --no-cache-dir pip
+RUN pip3 install poetry
+RUN poetry install --only main
