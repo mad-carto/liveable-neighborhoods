@@ -7,7 +7,7 @@ ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 
 COPY aq_geoprocess aq_geoprocess
-COPY AQ_geoprocessing ./
+COPY AQ_geoprocessing.py ./
 
 COPY pyproject.toml poetry.lock ./
 
