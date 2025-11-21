@@ -16,7 +16,11 @@ RUN pip install poetry
 
 WORKDIR /app
 COPY liveable_neighbourhoods liveable_neighbourhoods
-COPY service_account.json /app/.gcp_keys/service_account.json
+
+# For dev
+# COPY service_account.json /app/.gcp_keys/service_account.json
+# End dev
+
 COPY pyproject.toml poetry.lock ./
 
 
