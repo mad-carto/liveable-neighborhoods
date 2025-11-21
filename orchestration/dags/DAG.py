@@ -13,34 +13,16 @@ from airflow.models import Variable
 
 # Google Cloud variables
 project_id = "liveable-neighbourhoods"
-dataset = "mon_dataset" #To update
-bucket_name_ingestion = "liveable-nh-data-ingestion"
-bucket_name_geoprocessing = "" #To update
+dataset = "liveable_NH_raw_data"
+bucket_name = "liveable-nh-data-ingestion"
 city = "Berlin"
 path_openmeteo = f"Open_meteo/Historical_weather/{city}/"
-path_geoprocessing = "to_define" #To update
+path_geoprocessing = f"Geoprocessed/AQ/{city}/"
 
 #Docker tag NOT WORKING
 # image_tag_ingestion = Variable.get("INGESTION_IMAGE_TAG")
 # image_tag_geoprocessing = Variable.get("GEOPROCESSING_IMAGE_TAG")
 
-'''
-def check_gcs_files(**context):
-    hook = GCSHook()
-    bucket = "nom-de-ton-bucket"
-    prefix = "chemin/vers/parquet/"
-    today = context["ds"]  # date d’exécution AAAA-MM-JJ
-
-    files = hook.list(bucket_name=bucket, prefix=prefix)
-
-    recent = [
-        f for f in files
-        if today in f  # si ton script met la date dans le nom du fichier
-    ]
-
-    if not recent:
-        raise ValueError("Aucun fichier du jour trouvé dans GCS.")
-'''
 
 def list_parquet_files(bucket_name, path, **kwargs):
     """
@@ -78,42 +60,36 @@ with DAG(
     catchup=False
 ) as dag:
 
-    #Image path to update if necessary
+
     ingestion_OpenMeteo = DockerOperator(
         task_id="ingestion_OpenMeteo",
-        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:latest",
-        command="python /app/open_meteo.py",
+        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data_ingestion:latest",
+        command="poetry run python /app/open_meteo.py",
         auto_remove='force',
         force_pull=True
     )
-    #Image path to update if necessary
+
     ingestion_OpenAQ = DockerOperator(
         task_id="ingestion_OpenAQ",
-        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data-ingestion:latest",
-        command="python /app/OpenAQBbox.py",
+        image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/data_ingestion:latest",
+        command="poetry run python /app/OpenAQBbox.py",
         auto_remove='force',
         force_pull=True
     )
-    #Image path to update if necessary
+
     ingestion_Geoprocessing = DockerOperator(
         task_id="ingestion_Geoprocessing",
         image=f"europe-west1-docker.pkg.dev/{project_id}/airflow-repository/geoprocessing:latest",
-        command="python /app/geoprocessing.py",
+        command="poetry run python /app/AQ_geoprocessing.py",
         auto_remove='force',
         force_pull=True
     )
-
-#    check_task = PythonOperator(
-#       task_id="check_gcs_files",
-#       python_callable=check_gcs_files,
-#    )
-
 
     # List Weather parquet files
     list_files_weather = PythonOperator(
         task_id="list_files_weather",
         python_callable=list_parquet_files,
-        op_kwargs={"bucket_name": bucket_name_ingestion, "path": path_openmeteo}
+        op_kwargs={"bucket_name": bucket_name, "path": path_openmeteo}
     )
 
     # Load Weather parquet files to BigQuery
@@ -121,7 +97,7 @@ with DAG(
         task_id="load_weather_to_bq",
         python_callable=load_files_to_bq,
         op_kwargs={
-            "bucket_name": bucket_name_ingestion,
+            "bucket_name": bucket_name,
             "project_id": project_id,
             "dataset": dataset,
             "table_name": "weather",
@@ -133,7 +109,7 @@ with DAG(
     list_files_air = PythonOperator(
         task_id="list_files_airquality",
         python_callable=list_parquet_files,
-        op_kwargs={"bucket_name": bucket_name_geoprocessing, "path": path_geoprocessing}
+        op_kwargs={"bucket_name": bucket_name, "path": path_geoprocessing}
     )
 
     # Load AirQuality parquet files to BigQuery
@@ -141,7 +117,7 @@ with DAG(
         task_id="load_airquality_to_bq",
         python_callable=load_files_to_bq,
         op_kwargs={
-            "bucket_name": bucket_name_geoprocessing,
+            "bucket_name": bucket_name,
             "project_id": project_id,
             "dataset": dataset,
             "table_name": "air_quality",
@@ -149,24 +125,14 @@ with DAG(
         }
     )
 
-# #     dbt directory to update
-#     dbt_run_stagging_task=DockerOperator(
-#        task_id="dbt_stagging",
-#        image="gcr.io/ton-projet/ton-image:latest",
-#        command="dbt run --project-dir /app/dbt_stagging",
-#    )
-# #     dbt directory to update
-#     dbt_run_intermediate_task=DockerOperator(
-#        task_id="dbt_stagging",
-#        image="gcr.io/ton-projet/ton-image:latest",
-#        command="dbt run --project-dir /app/dbt_stagging",
-#    )
-# #     dbt directory to update
-#     dbt_run_mart_task=DockerOperator(
-#        task_id="dbt_stagging",
-#        image="gcr.io/ton-projet/ton-image:latest",
-#        command="dbt run --project-dir /app/dbt_stagging",
-#    )
+
+    dbt_run_task=DockerOperator(
+        task_id="dbt_sta_int_mart",
+        image="europe-west1-docker.pkg.dev/{project_id}/airflow-repository/dbt:latest",
+        command="dbt run --project-dir /app/dbt_stagging",
+    )
+
+
 
 # Branch 1 : Weather
 #weather_branch = ingestion_OpenMeteo >> list_files_weather >> load_weather
@@ -179,4 +145,4 @@ with DAG(
 #[weather_branch, air_branch] >> post_tasks
 # Global execution
 
-ingestion_OpenMeteo >> ingestion_OpenAQ >> ingestion_Geoprocessing >> list_files_air >> list_files_weather >> load_air >> load_weather
+ingestion_OpenMeteo >> ingestion_OpenAQ >> ingestion_Geoprocessing >> list_files_air >> list_files_weather >> load_air >> load_weather >> dbt_run_task
