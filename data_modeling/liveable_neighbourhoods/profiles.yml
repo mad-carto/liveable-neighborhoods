@@ -7,11 +7,11 @@ dbt_liveable_neighbourhoods:
       location: EU
 
       # For Prod
-      # method: oauth
+      method: oauth
 
       # For Dev
-      keyfile: /app/.gcp_keys/service_account.json
-      method: service-account
+      # keyfile: /app/.gcp_keys/service_account.json
+      # method: service-account
       # End Dev
 
       project: "{{ env_var('GCP_PROJECT') }}"
