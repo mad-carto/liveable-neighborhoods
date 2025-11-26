@@ -1,3 +1,5 @@
+# 🌿Greenness
+
 import streamlit as st
 import pandas as pd
 import pydeck as pdk
@@ -76,9 +78,9 @@ st.sidebar.markdown(
     """
     <div style="margin-top: 40px; font-size: 12px; color: #66CC99; font-weight: 600;">
         © <br>
-        Madalina Gugulica<br>
-        Guilhem Dubernet Paixão de Paula Aranha<br>
-        Julien Gaudemer
+        Guilhem Dubernet PPA<br>
+        Julien Gaudemer <br>
+        Madalina Gugulica
     </div>
     """,
     unsafe_allow_html=True

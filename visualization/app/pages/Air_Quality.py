@@ -166,23 +166,26 @@ if df.empty:
 # UNIT CONVERSIONS
 # =====================================================================================
 
-df["no2_ugm3"] = df["no2_average"] * 1.88
-df["o3_ugm3"] = df["o3_average"] * 2.0
+#df["no2_ugm3"] = df["no2_average"] * 1.88
+#df["o3_ugm3"] = df["o3_average"] * 2.0
 
 # =====================================================================================
-# COMPUTE AQIs
+# COMPUTE AQIs — EPA CORRECT VERSION
 # =====================================================================================
 
 df["pm25_aqi"] = df["pm25_average"].apply(lambda v: compute_aqi(v, "pm25"))
-df["no2_aqi"]  = df["no2_average"].apply(lambda v: compute_aqi(v, "no2"))
-df["o3_aqi"]   = df["o3_average"].apply(lambda v: compute_aqi(v, "o3"))
+df["no2_aqi"]  = df["no2_average"].apply(lambda v: compute_aqi(v, "no2"))   # stays in ppb
+df["o3_aqi"]   = df["o3_average"].apply(lambda v: compute_aqi(v, "o3"))    # stays in ppb
 
+# Overall AQI = max pollutant AQI
 df["aqi"] = df[["pm25_aqi", "no2_aqi", "o3_aqi"]].max(axis=1)
 
+# Round values for display
 df["aqi"] = df["aqi"].apply(lambda x: float(f"{x:.2f}"))
 df["pm25_average"] = df["pm25_average"].apply(lambda x: float(f"{x:.2f}"))
 df["no2_average"] = df["no2_average"].apply(lambda x: float(f"{x:.2f}"))
 df["o3_average"] = df["o3_average"].apply(lambda x: float(f"{x:.2f}"))
+
 
 
 
@@ -245,7 +248,7 @@ layer = pdk.Layer(
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation=selected_layer,
-    elevation_scale=30,
+    elevation_scale=10,
     extruded=True,
     pickable=True,
     opacity=0.8,
