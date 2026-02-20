@@ -1,2 +1,64 @@
+# =========================
+# Environment / Secrets
+# =========================
 .env
+.envrc
+*.pem
+*.key
+
+# =========================
+# Python / Virtualenv
+# =========================
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# ----------------------------
+# Data (raw & heavy outputs)
+# ----------------------------
+data/raw/
+data/interim/
+data/external/
+output/
+tmp/
+
+# Allow documentation inside data if needed
+!data/README.md
+
+# Large data formats
+*.parquet
+*.tif
+*.tiff
+
+# =========================
+# Caches
+# =========================
+.cache/
 .cache.sqlite
+
+# =========================
+# Logs
+# =========================
+*.log
+
+# =========================
+# dbt
+# =========================
+target/
+dbt_packages/
+
+# =========================
+# Airflow
+# =========================
+airflow.db
+logs/
+
+# =========================
+# OS junk
+# =========================
+.DS_Store
+Thumbs.db

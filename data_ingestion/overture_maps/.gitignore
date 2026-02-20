@@ -1,6 +1,0 @@
-.env
-.envrc
-.venv
-poetry.lock
-data
-output
