@@ -5,11 +5,11 @@ liveable_neighborhoods:
     dev:
       type:     duckdb
       path:     "md:liveable?motherduck_token={{ env_var('MOTHERDUCK_TOKEN') }}"
-      schema:   marts
+      schema:   main
       threads:  4
 
     prod:
       type:     duckdb
       path:     "md:liveable?motherduck_token={{ env_var('MOTHERDUCK_TOKEN') }}"
-      schema:   marts
+      schema:   main
       threads:  4

@@ -6,7 +6,7 @@ select
     h3_cell,
     lat,
     lon,
-    green_fraction,
+    round(green_fraction, 2) as green_fraction,
     green_m2,
     total_m2,
     trees_m2,
