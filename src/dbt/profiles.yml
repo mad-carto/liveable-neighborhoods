@@ -1,0 +1,15 @@
+liveable_neighborhoods:
+  target: dev
+  outputs:
+
+    dev:
+      type:     duckdb
+      path:     "md:liveable?motherduck_token={{ env_var('MOTHERDUCK_TOKEN') }}"
+      schema:   marts
+      threads:  4
+
+    prod:
+      type:     duckdb
+      path:     "md:liveable?motherduck_token={{ env_var('MOTHERDUCK_TOKEN') }}"
+      schema:   marts
+      threads:  4

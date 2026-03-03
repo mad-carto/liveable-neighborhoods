@@ -1,0 +1,122 @@
+# .github/workflows/ingest.yml
+#
+# name: Daily ELT Pipeline
+#
+# Schedule: every day at 06:00 UTC
+# Manual:   GitHub UI → Actions → "Daily Ingest & Transform" → Run workflow
+#
+# Secrets required (set in GitHub → Settings → Secrets → Actions):
+#   MOTHERDUCK_TOKEN
+#   OPENAQ_API_KEY
+
+name: Daily Ingest & Transform
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # 06:00 UTC daily
+  workflow_dispatch:        # manual trigger from GitHub UI
+
+jobs:
+  ingest:
+    name: Ingest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: latest
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            venv-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: poetry install --no-interaction
+
+      - name: Ingest OpenAQ
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+          OPENAQ_API_KEY:   ${{ secrets.OPENAQ_API_KEY }}
+        run: |
+          poetry run python src/data_ingestion/open_aq_bbox.py
+        # exit code 0 = success, any other = real failure
+        # script handles its own errors gracefully
+
+      - name: Ingest Open-Meteo
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: |
+          poetry run python src/data_ingestion/open_meteo.py
+
+  transform:
+    name: Transform
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: ingest   # only runs after ingest job succeeds
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: latest
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Cache Poetry virtualenv
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            venv-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: poetry install --no-interaction
+
+      - name: Install dbt packages
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: |
+          poetry run dbt deps --project-dir src/dbt --profiles-dir src/dbt
+
+      - name: Run dbt
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: |
+          poetry run dbt run \
+            --project-dir src/dbt \
+            --profiles-dir src/dbt \
+            --target prod
+
+      - name: Test dbt
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: |
+          poetry run dbt test \
+            --project-dir src/dbt \
+            --profiles-dir src/dbt \
+            --target prod

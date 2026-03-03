@@ -1,0 +1,27 @@
+name: liveable_neighborhoods
+version: "1.0.0"
+config-version: 2
+
+profile: liveable_neighborhoods
+
+model-paths:  ["models"]
+test-paths:   ["tests"]
+macro-paths:  ["macros"]
+
+target-path:   "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  h3_resolution: 7
+
+models:
+  liveable_neighborhoods:
+    staging:
+      +schema:       staging
+      +materialized: view
+    intermediate:
+      +schema:       intermediate
+      +materialized: view
+    marts:
+      +schema:       marts
+      +materialized: table

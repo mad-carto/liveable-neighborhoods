@@ -1,9 +1,8 @@
 import streamlit as st
 import pandas as pd
 import pydeck as pdk
-from google.cloud import bigquery
 from h3 import h3
-from bq import run_query, load_sql
+from streamlit.app.motherduck import run_query, load_sql
 
 # =====================================================================================
 # PAGE CONFIG — MUST BE FIRST

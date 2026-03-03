@@ -6,7 +6,7 @@ import pandas as pd
 # Paths
 # -------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parents[3]
-ESA_DIR = BASE_DIR / "data" / "raw" / "esa_worldcover" / "year=2021"
+ESA_DIR = BASE_DIR /  "data" / "raw" / "esa_worldcover" / "year=2021"
 OUT_PATH = ESA_DIR / "all_capitals_h3.parquet"
 
 print(f"📂 Reading from: {ESA_DIR}")

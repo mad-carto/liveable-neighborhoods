@@ -1,64 +1,33 @@
-# =========================
-# Environment / Secrets
-# =========================
-.env
-.envrc
-*.pem
-*.key
-
-# =========================
-# Python / Virtualenv
-# =========================
-.venv/
-venv/
-env/
+# Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+.venv/
+*.egg-info/
 
-# ----------------------------
-# Data (raw & heavy outputs)
-# ----------------------------
+# Environment
+.env
+.env.*
+
+# DuckDB / MotherDuck
+*.duckdb
+*.duckdb.wal
+
+# dbt
+src/dbt/target/
+src/dbt/dbt_packages/
+src/dbt/logs/
+
+# Open-Meteo cache
+.cache_openmeteo.sqlite
+.cache_openmeteo/
+
+# Data files — don't commit raw data
 data/raw/
 data/interim/
-data/external/
-output/
-tmp/
 
-# Allow documentation inside data if needed
-!data/README.md
+# Streamlit secrets
+streamlit/.streamlit/secrets.toml
 
-# Large data formats
-*.parquet
-*.tif
-*.tiff
-
-# =========================
-# Caches
-# =========================
-*.sqlite
-.cache*
-
-# =========================
-# Logs
-# =========================
-*.log
-
-# =========================
-# dbt
-# =========================
-target/
-dbt_packages/
-
-# =========================
-# Airflow
-# =========================
-airflow.db
-logs/
-
-# =========================
-# OS junk
-# =========================
+# OS
 .DS_Store
 Thumbs.db

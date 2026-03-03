@@ -1,18 +1,31 @@
 """
-Open-Meteo ingestion (LOCAL, resumable, rate-limit aware)
+src/data_ingestion/open_meteo.py
+=================================
+Open-Meteo daily ingestion → MotherDuck
 
-Writes local partitions:
-  data/raw/open_meteo/weather_hourly/city=<slug>/<YYYY-MM>.parquet
-  data/raw/open_meteo/air_quality_hourly/city=<slug>/<YYYY-MM>.parquet
+Fetches yesterday's hourly weather + air quality for every H3 cell
+centroid across all 42 cities.
 
-Reads:
-  data/raw/esa_worldcover/year=2021/all_capitals_h3.parquet
-(uses h3 centroids as coordinates)
+Run daily via GitHub Actions — accumulates historical data over time.
 
-Behavior:
-- Idempotent: if partition file exists, skips it
-- Handles "Minutely API request limit exceeded" with backoff
-- Handles "Hourly API request limit exceeded" by exiting cleanly (for Airflow scheduling)
+Writes to:
+  raw.openmeteo_weather       (temperature, apparent_temperature, humidity)
+  raw.openmeteo_air_quality   (pm2_5, nitrogen_dioxide, ozone)
+
+Behaviour
+---------
+- Fetches yesterday's data only (date.today() - 1 day)
+- Idempotent: skips city+dataset if yesterday already loaded
+- Handles minutely rate limit with 65s sleep
+- Handles hourly rate limit by exiting with code 42
+- 1s sleep between batches to respect 1 req/s limit
+
+Run
+---
+  poetry run python src/data_ingestion/open_meteo.py
+  poetry run python src/data_ingestion/open_meteo.py --only-city Berlin
+  poetry run python src/data_ingestion/open_meteo.py --dataset weather
+  poetry run python src/data_ingestion/open_meteo.py --date 2025-07-01
 """
 
 from __future__ import annotations
@@ -20,8 +33,9 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Iterable, List, Literal
+from typing import Literal
 
 import geopandas as gpd
 import pandas as pd
@@ -29,332 +43,292 @@ import requests_cache
 from retry_requests import retry
 import openmeteo_requests
 
+from data_ingestion.db.connection import get_conn
 
-# -----------------------------
-# Open-Meteo endpoints
-# -----------------------------
-WEATHER_URL = "https://archive-api.open-meteo.com/v1/archive"
-AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+# ── endpoints ──────────────────────────────────────────────────────────────────
+# forecast API includes past 3 months — perfect for daily ingestion
+WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+AIR_URL     = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
-# -----------------------------
-# Default date range
-# -----------------------------
-DEFAULT_START_DATE = "2025-07-01T00:00:00Z"
-DEFAULT_END_DATE = "2025-08-01T00:00:00Z"
+# ── variables ──────────────────────────────────────────────────────────────────
+WEATHER_VARS = ["temperature_2m", "apparent_temperature", "relative_humidity_2m"]
+AIR_VARS     = ["pm2_5", "nitrogen_dioxide", "ozone"]
 
-# -----------------------------
-# Variables you want
-# -----------------------------
-WEATHER_MEASURES = ["temperature_2m", "apparent_temperature", "relative_humidity_2m"]
-AIR_MEASURES = ["pm2_5", "nitrogen_dioxide", "ozone"]
-
-# -----------------------------
-# Rate-limit handling
-# -----------------------------
-MAX_RETRIES = 10
+# ── rate limit ─────────────────────────────────────────────────────────────────
+MAX_RETRIES      = 10
 MINUTELY_SLEEP_S = 65
-# If hourly limit is hit, we exit (Airflow can schedule again later)
-EXIT_CODE_HOURLY_LIMIT = 42
-
+EXIT_CODE_HOURLY = 42
+BATCH_SIZE       = 150
+BATCH_SLEEP_S    = 1.0
 
 Dataset = Literal["weather", "air", "both"]
 
-
-# -----------------------------------------------------
-# Repo paths
-# -----------------------------------------------------
-def find_repo_root(start: Path) -> Path:
-    start = start.resolve()
-    for p in [start] + list(start.parents):
+# ── paths ──────────────────────────────────────────────────────────────────────
+def _find_repo_root(start: Path) -> Path:
+    for p in [start.resolve(), *start.resolve().parents]:
         if (p / "pyproject.toml").exists():
             return p
-    raise RuntimeError("Could not find repo root (pyproject.toml not found).")
+    raise RuntimeError("Repo root not found.")
 
-
-REPO_ROOT = find_repo_root(Path(__file__))
-
-ESA_ALL = REPO_ROOT / "data" / "raw" / "esa_worldcover" / "year=2021" / "all_capitals_h3.parquet"
-
-OUT_WEATHER = REPO_ROOT / "data" / "raw" / "open_meteo" / "weather_hourly"
-OUT_AIR = REPO_ROOT / "data" / "raw" / "open_meteo" / "air_quality_hourly"
-OUT_WEATHER.mkdir(parents=True, exist_ok=True)
-OUT_AIR.mkdir(parents=True, exist_ok=True)
+REPO_ROOT = _find_repo_root(Path(__file__))
+ESA_ALL   = REPO_ROOT / "src" / "data" / "raw" / "esa_worldcover" / "year=2021" / "all_capitals_h3.parquet"
 
 
 def slugify(s: str) -> str:
     return "".join(ch.lower() if ch.isalnum() else "_" for ch in s).strip("_")
 
 
-# -----------------------------------------------------
-# Client
-# -----------------------------------------------------
-def create_openmeteo_client() -> openmeteo_requests.Client:
-    cache_path = REPO_ROOT / ".cache_openmeteo"
-    cache_session = requests_cache.CachedSession(str(cache_path), expire_after=-1)
-    retry_session = retry(cache_session, retries=5, backoff_factor=0.3)
-    return openmeteo_requests.Client(session=retry_session)
-
-
-# -----------------------------------------------------
-# Load H3 centroids
-# -----------------------------------------------------
+# ── H3 centroids ───────────────────────────────────────────────────────────────
 def load_h3_centroids() -> pd.DataFrame:
     if not ESA_ALL.exists():
         raise FileNotFoundError(f"Missing ESA file: {ESA_ALL}")
 
     gdf = gpd.read_parquet(ESA_ALL)
-
     if gdf.crs is None:
         gdf = gdf.set_crs("EPSG:4326")
     elif str(gdf.crs) != "EPSG:4326":
         gdf = gdf.to_crs("EPSG:4326")
 
     cent = gdf.to_crs(3857).centroid.to_crs(4326)
+    return pd.DataFrame({
+        "city":    gdf["city"].astype(str).values,
+        "h3_cell": gdf["h3_cell"].astype(str).values,
+        "lat":     cent.y.values,
+        "lon":     cent.x.values,
+    })
 
-    return pd.DataFrame(
-        {
-            "city": gdf["city"].astype(str),
-            "h3_cell": gdf["h3_cell"].astype(str),
-            "lat": cent.y.values,
-            "lon": cent.x.values,
-        }
+
+# ── idempotency ────────────────────────────────────────────────────────────────
+def already_loaded(con, city: str, dataset: Dataset, date_str: str) -> bool:
+    """
+    Returns True if yesterday's data is already in MotherDuck for
+    this city + dataset combination.
+    """
+    table = (
+        "raw.openmeteo_weather"
+        if dataset == "weather"
+        else "raw.openmeteo_air_quality"
     )
+    count = con.execute(f"""
+        SELECT count(*)
+        FROM {table}
+        WHERE city    = ?
+          AND time_utc::DATE = ?::DATE
+    """, [city, date_str]).fetchone()[0]
+    return count > 0
 
 
-# -----------------------------------------------------
-# Partition helpers
-# -----------------------------------------------------
-def month_keys(start_date: str, end_date: str) -> List[str]:
-    start = pd.to_datetime(start_date)
-    end = pd.to_datetime(end_date)
-    return pd.period_range(start=start, end=end, freq="M").astype(str).tolist()
+# ── Open-Meteo client ──────────────────────────────────────────────────────────
+def create_client() -> openmeteo_requests.Client:
+    cache_path    = REPO_ROOT / ".cache_openmeteo"
+    cache_session = requests_cache.CachedSession(str(cache_path), expire_after=3600)
+    retry_session = retry(cache_session, retries=5, backoff_factor=0.3)
+    return openmeteo_requests.Client(session=retry_session)
 
 
-def out_dir_for(dataset: Dataset) -> Path:
-    if dataset == "weather":
-        return OUT_WEATHER
-    if dataset == "air":
-        return OUT_AIR
-    raise ValueError("dataset must be 'weather' or 'air'")
-
-
-def partition_path(dataset: Dataset, city_slug: str, year_month: str) -> Path:
-    return out_dir_for(dataset) / f"city={city_slug}" / f"{year_month}.parquet"
-
-
-def partition_exists(dataset: Dataset, city_slug: str, year_month: str) -> bool:
-    return partition_path(dataset, city_slug, year_month).exists()
-
-
-def save_month_partition(dataset: Dataset, city_slug: str, df: pd.DataFrame, year_month: str) -> None:
-    city_dir = out_dir_for(dataset) / f"city={city_slug}"
-    city_dir.mkdir(parents=True, exist_ok=True)
-    out_path = city_dir / f"{year_month}.parquet"
-    df.to_parquet(out_path, index=False)
-    print(f"✅ saved {out_path} rows={len(df):,}")
-
-
-# -----------------------------------------------------
-# Rate-limit aware request
-# -----------------------------------------------------
-def request_openmeteo(
-    client: openmeteo_requests.Client,
-    url: str,
-    params: dict,
-) -> list:
+# ── rate-limit aware API call ──────────────────────────────────────────────────
+def call_api(client: openmeteo_requests.Client, url: str, params: dict) -> list:
     last_err = None
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             return client.weather_api(url, params=params)
         except Exception as e:
             last_err = e
-            msg = str(e)
+            msg      = str(e)
 
             if "Minutely API request limit exceeded" in msg:
-                print(f"⏳ Minutely limit hit. Sleeping {MINUTELY_SLEEP_S}s (attempt {attempt}/{MAX_RETRIES})...")
+                print(f"⏳ Minutely limit. Sleeping {MINUTELY_SLEEP_S}s "
+                      f"(attempt {attempt}/{MAX_RETRIES})")
                 time.sleep(MINUTELY_SLEEP_S)
                 continue
 
             if "Hourly API request limit exceeded" in msg:
-                print("🕒 Hourly limit hit. Exiting cleanly so scheduler (Airflow) can retry next hour.")
                 raise RuntimeError("HOURLY_LIMIT") from e
 
-            # generic transient errors
-            print(f"⚠️ Request failed (attempt {attempt}/{MAX_RETRIES}): {e}")
+            print(f"⚠️  Request failed attempt {attempt}/{MAX_RETRIES}: {e}")
             time.sleep(min(5 * attempt, 30))
-            continue
 
-    raise RuntimeError(f"Failed after {MAX_RETRIES} retries. Last error: {last_err}")
+    raise RuntimeError(f"Failed after {MAX_RETRIES} retries. Last: {last_err}")
 
 
-# -----------------------------------------------------
-# Fetch one dataset for one batch (multi-location)
-# -----------------------------------------------------
+# ── fetch one batch ────────────────────────────────────────────────────────────
 def fetch_batch(
-    client: openmeteo_requests.Client,
-    dataset: Dataset,
-    city: str,
-    batch: pd.DataFrame,
-    start_date: str,
-    end_date: str,
+    client:   openmeteo_requests.Client,
+    dataset:  Dataset,
+    city:     str,
+    batch:    pd.DataFrame,
+    date_str: str,
 ) -> pd.DataFrame:
-    if dataset == "weather":
-        url = WEATHER_URL
-        measures = WEATHER_MEASURES
-    elif dataset == "air":
-        url = AIR_URL
-        measures = AIR_MEASURES
-    else:
-        raise ValueError("fetch_batch dataset must be 'weather' or 'air'")
-
-    lats = ",".join(batch["lat"].map(lambda x: f"{x:.6f}"))
-    lons = ",".join(batch["lon"].map(lambda x: f"{x:.6f}"))
+    """
+    Fetches weather or air quality for a batch of H3 cells for one day.
+    Returns a DataFrame ready to INSERT into MotherDuck.
+    """
+    url      = WEATHER_URL if dataset == "weather" else AIR_URL
+    measures = WEATHER_VARS if dataset == "weather" else AIR_VARS
 
     params = {
-        "latitude": lats,
-        "longitude": lons,
-        "start_date": start_date,
-        "end_date": end_date,
-        "hourly": measures,
-        "timezone": "UTC",
-    }
+        "latitude":   [round(r.lat, 6) for r in batch.itertuples()],
+        "longitude":  [round(r.lon, 6) for r in batch.itertuples()],
+        "start_date": date_str,
+        "end_date":   date_str,
+        "hourly":     measures,
+        "timezone":   "UTC"   
+        }
 
-    responses = request_openmeteo(client, url, params=params)
+    responses = call_api(client, url, params)
 
     if len(responses) != len(batch):
-        raise RuntimeError(f"Response count {len(responses)} != batch size {len(batch)}")
+        raise RuntimeError(
+            f"Response count {len(responses)} != batch size {len(batch)}"
+        )
 
-    dfs = []
+    dfs        = []
+    batch_list = batch.reset_index(drop=True)
+
     for i, resp in enumerate(responses):
         hourly = resp.Hourly()
 
         time_index = pd.date_range(
-            start=pd.to_datetime(hourly.Time(), unit="s", utc=True),
-            end=pd.to_datetime(hourly.TimeEnd(), unit="s", utc=True),
-            freq=pd.Timedelta(seconds=hourly.Interval()),
+            start=pd.to_datetime(hourly.Time(),    unit="s", utc=True),
+            end=  pd.to_datetime(hourly.TimeEnd(), unit="s", utc=True),
+            freq= pd.Timedelta(seconds=hourly.Interval()),
             inclusive="left",
         )
 
-        out = pd.DataFrame(
-            {
-                "city": city,
-                "h3_cell": batch.iloc[i]["h3_cell"],
-                "time_utc": time_index,
-            }
-        )
+        df = pd.DataFrame({
+            "city":     city,
+            "h3_cell":  batch_list.iloc[i]["h3_cell"],
+            "time_utc": time_index,
+        })
 
         for j, name in enumerate(measures):
-            out[name] = hourly.Variables(j).ValuesAsNumpy()
+            df[name] = hourly.Variables(j).ValuesAsNumpy()
 
-        dfs.append(out)
+        # keep only the target date
+        df = df[df["time_utc"].dt.date == pd.to_datetime(date_str).date()]
+        dfs.append(df)
 
     return pd.concat(dfs, ignore_index=True)
 
 
-# -----------------------------------------------------
-# Fetch + write per city per month (reduces wasted work)
-# -----------------------------------------------------
+# ── write to MotherDuck ────────────────────────────────────────────────────────
+def insert_weather(con, df: pd.DataFrame) -> int:
+    con.execute("""
+        INSERT OR IGNORE INTO raw.openmeteo_weather
+            (city, h3_cell, time_utc,
+             temperature_2m, apparent_temperature, relative_humidity_2m)
+        SELECT city, h3_cell, time_utc,
+               temperature_2m, apparent_temperature, relative_humidity_2m
+        FROM df
+        WHERE temperature_2m     IS NOT NULL
+           OR apparent_temperature IS NOT NULL
+           OR relative_humidity_2m IS NOT NULL
+    """)
+    return len(df)
+
+
+def insert_air_quality(con, df: pd.DataFrame) -> int:
+    con.execute("""
+        INSERT OR IGNORE INTO raw.openmeteo_air_quality
+            (city, h3_cell, time_utc,
+             pm2_5, nitrogen_dioxide, ozone)
+        SELECT city, h3_cell, time_utc,
+               pm2_5, nitrogen_dioxide, ozone
+        FROM df
+        WHERE pm2_5            IS NOT NULL
+           OR nitrogen_dioxide IS NOT NULL
+           OR ozone            IS NOT NULL
+    """)
+    return len(df)
+
+
+# ── ingest one city ────────────────────────────────────────────────────────────
 def ingest_city(
-    client: openmeteo_requests.Client,
-    city: str,
-    city_df: pd.DataFrame,
-    dataset: Dataset,
-    start_date: str,
-    end_date: str,
-    batch_size: int,
+    client:   openmeteo_requests.Client,
+    con,
+    city:     str,
+    city_df:  pd.DataFrame,
+    dataset:  Dataset,
+    date_str: str,
 ) -> None:
-    city_slug = slugify(city)
-    months = month_keys(start_date, end_date)
+    if already_loaded(con, city, dataset, date_str):
+        print(f"⏭️  {dataset} {city} {date_str} already loaded — skipping")
+        return
 
-    for ym in months:
-        if partition_exists(dataset, city_slug, ym):
-            print(f"⏭️  {dataset} {city} {ym} already exists, skipping")
-            continue
+    n_cells   = len(city_df)
+    n_batches = (n_cells + BATCH_SIZE - 1) // BATCH_SIZE
+    print(f"📦 {dataset} {city} {date_str}: {n_cells} cells → {n_batches} batches")
 
-        # define month window (inclusive start, inclusive end via Open-Meteo date API)
-        month_start = pd.Period(ym).start_time.strftime("%Y-%m-%d")
-        month_end = pd.Period(ym).end_time.strftime("%Y-%m-%d")
+    total_rows = 0
+    for b_idx in range(n_batches):
+        batch = city_df.iloc[b_idx * BATCH_SIZE : (b_idx + 1) * BATCH_SIZE]
+        df    = fetch_batch(client, dataset, city, batch, date_str)
 
-        # clamp to overall start/end
-        ms = max(pd.to_datetime(month_start), pd.to_datetime(start_date)).strftime("%Y-%m-%d")
-        me = min(pd.to_datetime(month_end), pd.to_datetime(end_date)).strftime("%Y-%m-%d")
+        if dataset == "weather":
+            total_rows += insert_weather(con, df)
+        else:
+            total_rows += insert_air_quality(con, df)
 
-        print(f"📦 Ingesting {dataset} city={city} month={ym} ({ms} → {me})")
+        if b_idx < n_batches - 1:
+            time.sleep(BATCH_SLEEP_S)
 
-        batches = [city_df.iloc[i : i + batch_size] for i in range(0, len(city_df), batch_size)]
-        parts = []
-
-        for b_idx, b in enumerate(batches, start=1):
-            print(f"  • batch {b_idx}/{len(batches)} (size={len(b)})")
-            parts.append(fetch_batch(client, dataset, city, b, ms, me))
-
-        df_city_month = pd.concat(parts, ignore_index=True)
-        save_month_partition(dataset, city_slug, df_city_month, ym)
+    print(f"✅ {dataset} {city} {date_str} → {total_rows:,} rows")
 
 
-# -----------------------------------------------------
-# MAIN
-# -----------------------------------------------------
+# ── CLI ────────────────────────────────────────────────────────────────────────
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser()
-    p.add_argument("--dataset", choices=["weather", "air", "both"], default="both")
-    p.add_argument("--start-date", default=DEFAULT_START_DATE)
-    p.add_argument("--end-date", default=DEFAULT_END_DATE)
-    p.add_argument("--batch-size", type=int, default=150)
-    p.add_argument("--max-cities", type=int, default=0, help="0 = no limit; otherwise process only N cities then exit")
-    p.add_argument("--only-city", default="", help="Process a single city name exactly (useful for debugging)")
+    yesterday = (date.today() - timedelta(days=1)).strftime("%Y-%m-%d")
+    p = argparse.ArgumentParser(
+        description="Ingest Open-Meteo daily data into MotherDuck."
+    )
+    p.add_argument("--dataset",    choices=["weather", "air", "both"], default="both")
+    p.add_argument("--only-city",  default="",
+                   help="Process one city only (useful for testing)")
+    p.add_argument("--max-cities", type=int, default=0)
+    p.add_argument("--date",       default=yesterday,
+                   help=f"Date to fetch (YYYY-MM-DD). Defaults to yesterday ({yesterday})")
     return p.parse_args()
 
 
+# ── main ───────────────────────────────────────────────────────────────────────
 def main() -> None:
-    args = parse_args()
-    client = create_openmeteo_client()
+    args      = parse_args()
+    client    = create_client()
     centroids = load_h3_centroids()
+    date_str  = args.date
 
-    print(f"Loaded {len(centroids):,} H3 centroids from {ESA_ALL}")
+    print(f"📅 Fetching date: {date_str}")
+    print(f"📍 {len(centroids):,} H3 centroids across "
+          f"{centroids['city'].nunique()} cities")
 
     processed = 0
-    for city, city_df in centroids.groupby("city"):
-        if args.only_city and city != args.only_city:
-            continue
 
-        print(f"\n🏙️  City={city} cells={len(city_df)}")
+    with get_conn() as con:
+        for city, city_df in centroids.groupby("city"):
+            if args.only_city and city != args.only_city:
+                continue
 
-        try:
-            if args.dataset in ("weather", "both"):
-                ingest_city(
-                    client=client,
-                    city=city,
-                    city_df=city_df,
-                    dataset="weather",
-                    start_date=args.start_date,
-                    end_date=args.end_date,
-                    batch_size=args.batch_size,
-                )
+            print(f"\n🏙️  City={city}  cells={len(city_df)}")
 
-            if args.dataset in ("air", "both"):
-                ingest_city(
-                    client=client,
-                    city=city,
-                    city_df=city_df,
-                    dataset="air",
-                    start_date=args.start_date,
-                    end_date=args.end_date,
-                    batch_size=args.batch_size,
-                )
+            try:
+                if args.dataset in ("weather", "both"):
+                    ingest_city(client, con, city, city_df, "weather", date_str)
 
-        except RuntimeError as e:
-            # hourly limit sentinel
-            if str(e) == "HOURLY_LIMIT":
-                sys.exit(EXIT_CODE_HOURLY_LIMIT)
-            raise
+                if args.dataset in ("air", "both"):
+                    ingest_city(client, con, city, city_df, "air", date_str)
 
-        processed += 1
-        if args.max_cities and processed >= args.max_cities:
-            print(f"\n🛑 Reached --max-cities={args.max_cities}. Exiting cleanly.")
-            break
+            except RuntimeError as e:
+                if str(e) == "HOURLY_LIMIT":
+                    print("🕒 Hourly limit hit — exiting cleanly.")
+                    sys.exit(EXIT_CODE_HOURLY)
+                raise
 
-    print("\n🎉 Open-Meteo ingestion finished.")
+            processed += 1
+            if args.max_cities and processed >= args.max_cities:
+                print(f"\n🛑 Reached --max-cities={args.max_cities}. Done.")
+                break
+
+    print("\n🎉 Open-Meteo ingestion complete.")
 
 
 if __name__ == "__main__":

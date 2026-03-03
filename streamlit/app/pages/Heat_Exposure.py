@@ -2,8 +2,7 @@ import streamlit as st
 import pandas as pd
 import pydeck as pdk
 from h3 import h3
-from google.cloud import bigquery
-from bq import run_query, load_sql
+from streamlit.app.motherduck import run_query, load_sql
 
 
 # ------------------------------------------------------------
