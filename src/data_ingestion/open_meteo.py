@@ -319,9 +319,21 @@ def main() -> None:
 
             except RuntimeError as e:
                 if str(e) == "HOURLY_LIMIT":
-                    print("🕒 Hourly limit hit — exiting cleanly.")
-                    sys.exit(EXIT_CODE_HOURLY)
-                raise
+                    print("🕒 Hourly limit hit — sleeping 60 minutes then resuming...")
+                    time.sleep(3600)
+                    # retry the same city
+                    try:
+                        if args.dataset in ("weather", "both"):
+                            ingest_city(client, con, city, city_df, "weather", date_str)
+                        if args.dataset in ("air", "both"):
+                            ingest_city(client, con, city, city_df, "air", date_str)
+                    except RuntimeError as e2:
+                        if str(e2) == "HOURLY_LIMIT":
+                            print("🕒 Hourly limit hit again — exiting cleanly.")
+                            sys.exit(EXIT_CODE_HOURLY)
+                        raise
+                else:
+                    raise
 
             processed += 1
             if args.max_cities and processed >= args.max_cities:

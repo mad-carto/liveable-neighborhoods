@@ -1,9 +1,10 @@
--- Hourly air quality per H3 cell with 3-tier source priority:
---   1. openaq_direct   — sensor inside the cell
---   2. openaq_neighbor — average of sensors in 6 neighboring cells
---   3. openmeteo       — Open-Meteo fallback
---
--- One row per (city, h3_cell, hour).
+{{
+    config(
+        materialized='incremental',
+        unique_key=['city', 'h3_cell', 'time_utc'],
+        on_schema_change='sync_all_columns'
+    )
+}}
 
 with coverage as (
     select * from {{ ref('int_aq_coverage') }}
@@ -19,6 +20,10 @@ openaq_hourly as (
     from {{ ref('stg_openaq__measurements') }} m
     inner join {{ ref('int_sensors_to_h3') }} s
         on m.sensor_id = s.sensor_id
+
+    {% if is_incremental() %}
+    where m.time_utc::date > (select max(date_utc) from {{ this }})
+    {% endif %}
 ),
 
 direct_aq as (
@@ -71,6 +76,10 @@ openmeteo_aq as (
         on  c.city     = a.city
         and c.h3_cell  = a.h3_cell
     where c.coverage_type = 'NONE'
+
+    {% if is_incremental() %}
+    and a.time_utc::date > (select max(date_utc) from {{ this }})
+    {% endif %}
 ),
 
 combined as (
@@ -90,5 +99,4 @@ select
     no2,
     o3,
     aq_source
-
 from combined

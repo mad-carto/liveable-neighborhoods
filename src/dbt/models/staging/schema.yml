@@ -5,40 +5,42 @@ models:
     description: ESA WorldCover land cover areas per H3 cell
     columns:
       - name: h3_cell
-        tests: [not_null, unique]
+        data_tests: [not_null, unique]
       - name: city
-        tests: [not_null]
+        data_tests: [not_null]
       - name: green_fraction
-        tests:
+        data_tests:
           - not_null
           - dbt_utils.accepted_range:
-              min_value: 0
-              max_value: 1
+              arguments:
+                min_value: 0
+                max_value: 1
 
   - name: stg_openaq__measurements
     description: Cleaned OpenAQ hourly measurements
     columns:
       - name: sensor_id
-        tests: [not_null]
+        data_tests: [not_null]
       - name: parameter
-        tests:
+        data_tests:
           - accepted_values:
-              values: ["pm25", "no2", "o3"]
+              arguments:
+                values: ["pm25", "no2", "o3"]
       - name: value
-        tests: [not_null]
+        data_tests: [not_null]
 
   - name: stg_openmeteo__weather
     description: Cleaned Open-Meteo hourly weather per H3 cell
     columns:
       - name: h3_cell
-        tests: [not_null]
+        data_tests: [not_null]
       - name: temperature_2m
-        tests: [not_null]
+        data_tests: [not_null]
 
   - name: stg_openmeteo__air_quality
     description: Cleaned Open-Meteo hourly air quality per H3 cell
     columns:
       - name: h3_cell
-        tests: [not_null]
+        data_tests: [not_null]
       - name: pm2_5
-        tests: [not_null]
+        data_tests: [not_null]

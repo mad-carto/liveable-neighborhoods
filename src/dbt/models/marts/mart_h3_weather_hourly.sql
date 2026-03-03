@@ -1,5 +1,10 @@
--- Hourly weather per H3 cell from Open-Meteo.
--- One row per (city, h3_cell, hour).
+{{
+    config(
+        materialized='incremental',
+        unique_key=['city', 'h3_cell', 'time_utc'],
+        on_schema_change='sync_all_columns'
+    )
+}}
 
 select
     city,
@@ -11,3 +16,7 @@ select
     relative_humidity_2m
 
 from {{ ref('stg_openmeteo__weather') }}
+
+{% if is_incremental() %}
+where time_utc::date > (select max(date_utc) from {{ this }})
+{% endif %}
