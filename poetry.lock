@@ -539,14 +539,14 @@ typing-extensions = ">=4.0,<5.0"
 
 [[package]]
 name = "dbt-common"
-version = "1.37.2"
+version = "1.37.3"
 description = "The shared common utilities that dbt-core and adapter implementations use"
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "dbt_common-1.37.2-py3-none-any.whl", hash = "sha256:883a0b4af3e9a03e15b0d4862b654c5316d9525303683a8ead4dcc406eaa8a9a"},
-    {file = "dbt_common-1.37.2.tar.gz", hash = "sha256:f83f2b4c1ed234ef38edc6817e0c2bd19f27c653bc1eb8b8411285fe670c2d3c"},
+    {file = "dbt_common-1.37.3-py3-none-any.whl", hash = "sha256:e11b81903107d9f254d0ec7ac14b2bcf6d531e46456cbc7881fdbfeb9bbd8eec"},
+    {file = "dbt_common-1.37.3.tar.gz", hash = "sha256:f99304cf93f549c09d302eb61d9b280748bbe24e2245e214189ea08b41196ec3"},
 ]
 
 [package.dependencies]
@@ -571,26 +571,26 @@ test = ["hypothesis (>=6.87,<7.0)", "pytest (>=7.3,<8.0)", "pytest-cov (>=4.1,<5
 
 [[package]]
 name = "dbt-core"
-version = "1.10.16"
+version = "1.11.6"
 description = "With dbt, data analysts and engineers can build analytics the way engineers build applications."
 optional = false
-python-versions = ">=3.9"
+python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "dbt_core-1.10.16-py3-none-any.whl", hash = "sha256:5e4cb7505efa3623b37476a1d06175ce14be69fd82fc9a14d1bc57a9ca35b615"},
-    {file = "dbt_core-1.10.16.tar.gz", hash = "sha256:e20c5a47d4d401add9d15ee0ddffe279595b356133f8770fa25465610ab273fa"},
+    {file = "dbt_core-1.11.6-py3-none-any.whl", hash = "sha256:0694f7e9abedd35e80eb56019c4d408687558c834747b0aacaeae74b8f13ac8d"},
+    {file = "dbt_core-1.11.6.tar.gz", hash = "sha256:a62cde8f20994589a27cba84bcf63aafbf3ecbd44221137e1b1520cee3baeb5c"},
 ]
 
 [package.dependencies]
 agate = ">=1.7.0,<1.10"
-click = ">=8.0.2,<9.0"
+click = ">=8.3.0,<9.0"
 daff = ">=1.3.46"
 dbt-adapters = ">=1.15.5,<2.0"
-dbt-common = ">=1.27.0,<2.0"
+dbt-common = ">=1.37.2,<2.0"
 dbt-extractor = ">=0.5.0,<=0.6"
-dbt-protos = ">=1.0.346,<2.0"
+dbt-protos = ">=1.0.405,<2.0"
 dbt-semantic-interfaces = ">=0.9.0,<0.10"
-Jinja2 = ">=3.1.3,<4"
+jinja2 = ">=3.1.3,<4"
 jsonschema = ">=4.19.1,<5.0"
 mashumaro = {version = ">=3.9,<3.15", extras = ["msgpack"]}
 networkx = ">=2.3,<4.0"
@@ -602,7 +602,7 @@ pytz = ">=2015.7"
 pyyaml = ">=6.0"
 requests = "<3.0.0"
 snowplow-tracker = ">=1.0.2,<2.0"
-sqlparse = ">=0.5.0,<0.6.0"
+sqlparse = ">=0.5.0,<0.5.5"
 typing-extensions = ">=4.4"
 
 [[package]]
@@ -2617,14 +2617,14 @@ files = [
 
 [[package]]
 name = "pytz"
-version = "2025.2"
+version = "2026.1.post1"
 description = "World timezone definitions, modern and historical"
 optional = false
 python-versions = "*"
 groups = ["main"]
 files = [
-    {file = "pytz-2025.2-py2.py3-none-any.whl", hash = "sha256:5ddf76296dd8c44c26eb8f4b6f35488f3ccbf6fbbd7adee0b7262d43f0ec2f00"},
-    {file = "pytz-2025.2.tar.gz", hash = "sha256:360b9e3dbb49a209c21ad61809c7fb453643e048b38924c765813546746e81c3"},
+    {file = "pytz-2026.1.post1-py2.py3-none-any.whl", hash = "sha256:f2fd16142fda348286a75e1a524be810bb05d444e5a081f37f7affc635035f7a"},
+    {file = "pytz-2026.1.post1.tar.gz", hash = "sha256:3378dde6a0c3d26719182142c56e60c7f9af7e968076f31aae569d72a0358ee1"},
 ]
 
 [[package]]
@@ -3327,14 +3327,14 @@ typing = ["mypy (>=0.971)", "types-requests (>=2.25.1,<3.0)"]
 
 [[package]]
 name = "sqlparse"
-version = "0.5.5"
+version = "0.5.4"
 description = "A non-validating SQL parser."
 optional = false
 python-versions = ">=3.8"
 groups = ["main"]
 files = [
-    {file = "sqlparse-0.5.5-py3-none-any.whl", hash = "sha256:12a08b3bf3eec877c519589833aed092e2444e68240a3577e8e26148acc7b1ba"},
-    {file = "sqlparse-0.5.5.tar.gz", hash = "sha256:e20d4a9b0b8585fdf63b10d30066c7c94c5d7a7ec47c889a2d83a3caa93ff28e"},
+    {file = "sqlparse-0.5.4-py3-none-any.whl", hash = "sha256:99a9f0314977b76d776a0fcb8554de91b9bb8a18560631d6bc48721d07023dcb"},
+    {file = "sqlparse-0.5.4.tar.gz", hash = "sha256:4396a7d3cf1cd679c1be976cf3dc6e0a51d0111e87787e7a8d780e7d5a998f9e"},
 ]
 
 [package.extras]
@@ -3488,14 +3488,14 @@ zstd = ["backports-zstd (>=1.0.0) ; python_version < \"3.14\""]
 
 [[package]]
 name = "urllib3-future"
-version = "2.16.900"
+version = "2.17.900"
 description = "urllib3.future is a powerful HTTP 1.1, 2, and 3 client with both sync and async interfaces"
 optional = false
 python-versions = ">=3.7"
 groups = ["main"]
 files = [
-    {file = "urllib3_future-2.16.900-py3-none-any.whl", hash = "sha256:d8b5fee7bd53f5ac5541ee02ff60331c8d410166cfa7d71412f256393d08da5a"},
-    {file = "urllib3_future-2.16.900.tar.gz", hash = "sha256:aea8895b54c79fc67181efe0b473b4857927235bee6e54416688b2eb4a707abe"},
+    {file = "urllib3_future-2.17.900-py3-none-any.whl", hash = "sha256:334adb59233558c908070808685fa43806ce8d39761441d597a4fe4c82c46815"},
+    {file = "urllib3_future-2.17.900.tar.gz", hash = "sha256:7b601c36b283a31f24602d6cd3886d62e42de4912b1776915b7baa9004d12b73"},
 ]
 
 [package.dependencies]
