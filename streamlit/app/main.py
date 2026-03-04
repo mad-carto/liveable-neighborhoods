@@ -1,156 +1,132 @@
-# 🌿Greenness
-
 import streamlit as st
 import pandas as pd
 import pydeck as pdk
-from google.cloud import bigquery
-from h3 import h3
+from motherduck import run_query, load_sql
 
-from streamlit.app.motherduck import run_query, load_sql
-
-
-
-# ------------------------------------------------------------
-# LOAD CITY LIST
-# ------------------------------------------------------------
-@st.cache_data
-def load_cities():
-    sql = """
-        SELECT DISTINCT city
-        FROM `liveable-neighbourhoods.dev_liveable_NH_raw_data.land_cover`
-        ORDER BY city
-    """
-    return run_query(sql)["city"].tolist()
-
-cities = load_cities()
-city = st.sidebar.selectbox("Select city", cities)
 
 # ------------------------------------------------------------
 # PAGE CONFIG
 # ------------------------------------------------------------
 st.set_page_config(
-    page_title="🏡Liveable Neighbourhoods",
-    page_icon="",   # ← your emoji here
+    page_title="🏡 Liveable Neighborhoods",
+    page_icon="🏡",
     layout="wide"
 )
-st.title(f"🏡 Liveable Neighbourhoods")
-st.subheader(f"🌿 How green is your neighbourhood in {city}?")
-
-
 
 # ------------------------------------------------------------
-# SIDEBAR — GREENNESS LEGEND
+# LOAD CITY LIST
 # ------------------------------------------------------------
+@st.cache_data(ttl=3600)
+def load_cities():
+    sql = "SELECT DISTINCT city FROM liveable.marts.mart_h3_hourly ORDER BY city"
+    return run_query(sql)["city"].tolist()
+
+cities = load_cities()
+
+# ------------------------------------------------------------
+# SIDEBAR
+# ------------------------------------------------------------
+st.sidebar.title("🏡 Liveable Neighborhoods")
+default_index = cities.index("Berlin") if "Berlin" in cities else 0
+city = st.sidebar.selectbox("🌍 Select city", cities, index=default_index)
+
+st.sidebar.markdown("---")
 st.sidebar.markdown("### 🌱 Greenness Scale")
-
-legend_css = """
+st.sidebar.markdown("""
 <style>
 .greenness-legend {
     width: 100%;
-    height: 20px;
+    height: 16px;
     border-radius: 4px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     background: linear-gradient(to right,
         rgb(240,240,240) 0%,
         rgb(229,245,224) 33%,
         rgb(199,233,192) 66%,
         rgb(0,68,27) 100%
     );
-    border: 1px solid #444;
-}
-.legend-row {
-    font-size: 12px;
-    margin-top: -4px;
+    border: 1px solid #333;
 }
 </style>
-"""
-
-st.sidebar.markdown(legend_css, unsafe_allow_html=True)
-st.sidebar.markdown("<div class='greenness-legend'></div>", unsafe_allow_html=True)
-
-st.sidebar.markdown("""
-<div class='legend-row'>
-Low vegetation &nbsp;&nbsp;→&nbsp;&nbsp; High vegetation
+<div class='greenness-legend'></div>
+<div style='font-size:11px; display:flex; justify-content:space-between;'>
+    <span>Low</span><span>High</span>
 </div>
 """, unsafe_allow_html=True)
 
+st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
-    <div style="margin-top: 40px; font-size: 12px; color: #66CC99; font-weight: 600;">
-        © <br>
-        Guilhem Dubernet PPA<br>
-        Julien Gaudemer <br>
-        Madalina Gugulica
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-
-
-st.sidebar.markdown(
-    """
-    <div style='text-align:center; font-size:12px; margin-top:60px; opacity:0.7;'>
-        The Greeness Index was calculated based on data from <i>ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021)
-        processed by the ESA WorldCover consortium </i>
+    <div style='font-size:11px; opacity:0.6;'>
+        Greenness data: <i>ESA WorldCover 2021 /
+        Copernicus Sentinel data processed by
+        the ESA WorldCover consortium</i><br><br>
+        © Madalina Gugulica
     </div>
     """,
     unsafe_allow_html=True
 )
 
 # ------------------------------------------------------------
-# LOAD GREEN INDEX DATA
+# PAGE HEADER
 # ------------------------------------------------------------
-@st.cache_data
+st.title("🏡 Liveable Neighborhoods")
+st.subheader(f"🌿 Greenness in {city}")
+st.caption("Explore how much green space exists across neighbourhoods. Taller and darker hexagons = more vegetation.")
+
+# ------------------------------------------------------------
+# LOAD DATA
+# ------------------------------------------------------------
+@st.cache_data(ttl=3600)
 def load_greenness(city: str):
     sql = load_sql("app/sql/green_index.sql")
-    params = [bigquery.ScalarQueryParameter("city", "STRING", city)]
-    df = run_query(sql, params=params)
-    return df
+    return run_query(sql, params=[city])
 
-df = load_greenness(city)
-
-#---------------------------------------
-#FIX H3 INDEX
-#----------------------------------------
-
-def fix_h3(h):
-    lat, lon = h3.h3_to_geo(h)      # centroid of wrong H3
-    fixed_h3 = h3.geo_to_h3(lon, lat, 7)   # swapped!
-    return fixed_h3
-
-df["h3_cell"] = df["h3_cell"].apply(fix_h3)
-df["green_index"] = df["green_index"].apply(lambda x: float(f"{x:.2f}"))
-
+with st.spinner("Loading greenness data..."):
+    df = load_greenness(city)
 
 if df.empty:
-    st.warning("No greenness data available.")
+    st.warning("No greenness data available for this city.")
     st.stop()
 
+df = df.rename(columns={"green_fraction": "green_index"})
+df["green_index"] = df["green_index"].apply(lambda x: round(float(x), 2))
 
 # ------------------------------------------------------------
-# H3 COLOR SCALE
+# SUMMARY METRICS
+# ------------------------------------------------------------
+col1, col2, col3 = st.columns(3)
+col1.metric("🌿 Avg Green Fraction", f"{df['green_index'].mean():.0%}")
+col2.metric("🏆 Most Green Cell", f"{df['green_index'].max():.0%}")
+col3.metric("🏙️ Least Green Cell", f"{df['green_index'].min():.0%}")
+
+# ------------------------------------------------------------
+# COLOR SCALE
 # ------------------------------------------------------------
 GREEN_CLASSES = [
-    (0.00, 0.10, (240,240,240)),
-    (0.00, 0.25, (247, 252, 245)),
+    (0.00, 0.10, (240, 240, 240)),
+    (0.10, 0.25, (247, 252, 245)),
     (0.25, 0.50, (229, 245, 224)),
     (0.50, 0.75, (199, 233, 192)),
-    (0.75, 1.00, (0,68,27)),
+    (0.75, 1.00, (0,   68,  27)),
 ]
-
 
 def classify_green(v: float):
     for low, high, rgb in GREEN_CLASSES:
         if low <= v < high:
             return list(rgb)
-    return list(GREEN_CLASSES[-1][2])   # fallback
+    return list(GREEN_CLASSES[-1][2])
 
 df["color"] = df["green_index"].apply(classify_green)
 
+# ------------------------------------------------------------
+# DYNAMIC MAP CENTER
+# ------------------------------------------------------------
+center_lat = df["lat"].mean()
+center_lon = df["lon"].mean()
 
 # ------------------------------------------------------------
-# PYDECK MAP
+# MAP
 # ------------------------------------------------------------
 layer = pdk.Layer(
     "H3HexagonLayer",
@@ -161,12 +137,12 @@ layer = pdk.Layer(
     elevation_scale=1000,
     extruded=True,
     pickable=True,
-    opacity=0.8,
+    opacity=0.85,
 )
 
 view_state = pdk.ViewState(
-    latitude=52.52,
-    longitude=13.40,
+    latitude=center_lat,
+    longitude=center_lon,
     zoom=9,
     pitch=45,
     bearing=30
@@ -175,58 +151,11 @@ view_state = pdk.ViewState(
 deck = pdk.Deck(
     layers=[layer],
     initial_view_state=view_state,
-    tooltip={"text": "Greenness: {green_index}"},
-    map_style="https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+    tooltip={
+        "html": "<b>Green fraction:</b> {green_index}",
+        "style": {"backgroundColor": "#111418", "color": "#E6E6E6", "fontSize": "13px"}
+    },
+    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 )
 
-st.pydeck_chart(deck)
-
-
-# ============================================================
-# CITY-WIDE LAND COVER PERCENTAGE SUMMARY (TEXT + EMOJIS)
-# ============================================================
-st.subheader("🌍 City-wide Land Cover Overview")
-
-# List all mapped components
-cols = [
-    "trees_m2",
-    "grassland_m2",
-    "cropland_m2",
-    "built_m2",
-    "bare_m2",
-    "water_m2",
-    "wetland_m2"
-]
-
-# Sum per city
-totals = df[cols].sum()
-total_area = totals.sum()
-
-# Convert to percentages
-pct = (totals / total_area * 100).round(1)
-
-# Emoji mapping
-EMOJIS = {
-    "trees_m2": "🌳 Forest / Trees",
-    "grassland_m2": "🌾 Grassland",
-    "cropland_m2": "🌱 Cropland",
-    "built_m2": "🏙️ Built-up Area",
-    "bare_m2": "🏜️ Bare Soil",
-    "water_m2": "🌊 Water",
-    "wetland_m2": "🪵 Wetlands",
-}
-
-# Build nice text block
-lines = []
-for col in cols:
-    label = EMOJIS[col]
-    value = pct[col]
-    lines.append(f"{label}: {value}%")
-
-summary_text = "<br>".join(lines)
-
-st.markdown(f"""
-<div style='font-size:22px; line-height:1.6;'>
-{summary_text}
-</div>
-""", unsafe_allow_html=True)
+st.pydeck_chart(deck, use_container_width=True)

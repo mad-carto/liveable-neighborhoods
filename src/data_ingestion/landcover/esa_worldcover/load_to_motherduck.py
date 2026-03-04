@@ -2,6 +2,7 @@ from pathlib import Path
 import pandas as pd
 import geopandas as gpd
 import duckdb
+import h3
 import os
 from dotenv import load_dotenv
 
@@ -27,17 +28,24 @@ def main():
     gdf["lat"] = gdf.geometry.centroid.y
     gdf["lon"] = gdf.geometry.centroid.x
 
+    # Recompute h3_cell correctly from lat/lon
+    # (original parquet has swapped coordinates)
+    print("🔄 Recomputing H3 indices from lat/lon...")
+    gdf["h3_cell"] = gdf.apply(
+        lambda r: h3.geo_to_h3(r["lat"], r["lon"], 7), axis=1
+    )
+
     # Drop geometry — DuckDB can't store it as a native column
     df = pd.DataFrame(gdf.drop(columns=["geometry"]))
 
     print(f"📊 {len(df):,} rows, {len(df.columns)} columns")
     print(f"   columns: {df.columns.tolist()}")
+    print(f"\nSample h3_cell: {df['h3_cell'].iloc[0]} (should look like 8763a0408ffffff)")
 
     con = duckdb.connect(CONN_STR)
     try:
         con.execute("CREATE SCHEMA IF NOT EXISTS raw;")
 
-        # Load as-is — stg_esa__h3_landcover.sql will clean this
         con.execute("""
             CREATE OR REPLACE TABLE raw.all_capitals_h3 AS
             SELECT * FROM df
@@ -48,7 +56,7 @@ def main():
 
         # Preview
         print("\nSample:")
-        print(con.execute("SELECT * FROM raw.all_capitals_h3 LIMIT 2").df())
+        print(con.execute("SELECT city, h3_cell, lat, lon FROM raw.all_capitals_h3 LIMIT 3").df())
 
     finally:
         con.close()

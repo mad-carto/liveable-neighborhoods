@@ -1,203 +1,174 @@
 import streamlit as st
 import pandas as pd
 import pydeck as pdk
-from h3 import h3
-from streamlit.app.motherduck import run_query, load_sql
-
-
-# ------------------------------------------------------------
-# LOAD CITIES
-# ------------------------------------------------------------
-@st.cache_data
-def load_cities():
-    sql = """
-        SELECT DISTINCT city
-        FROM `liveable-neighbourhoods.dbt_dev_liveable_neighbourhoods.int_weather`
-        ORDER BY city
-    """
-    return run_query(sql)["city"].tolist()
-
-cities = ["Berlin"]
-city = st.sidebar.selectbox("Select city", cities)
+from motherduck import run_query, load_sql
 
 
 # ------------------------------------------------------------
 # PAGE CONFIG
 # ------------------------------------------------------------
 st.set_page_config(
-    page_title="🏡Liveable Neighbourhoods",
-    page_icon="",   # ← your emoji here
+    page_title="🔥 Heat Exposure — Liveable Neighborhoods",
+    page_icon="🔥",
     layout="wide"
 )
-st.title(f"🔥 Heat Exposure in {city}")
-st.subheader(f"Summer 2025")
 
 # ------------------------------------------------------------
-# SIDEBAR — TEMPERATURE LEGEND
+# SIDEBAR
 # ------------------------------------------------------------
+st.sidebar.title("🏡 Liveable Neighborhoods")
 
+@st.cache_data(ttl=3600)
+def load_cities():
+    sql = "SELECT DISTINCT city FROM liveable.marts.mart_h3_hourly ORDER BY city"
+    return run_query(sql)["city"].tolist()
+
+cities = load_cities()
+default_index = cities.index("Berlin") if "Berlin" in cities else 0
+city = st.sidebar.selectbox("🌍 Select city", cities, index=default_index)
+
+st.sidebar.markdown("---")
 st.sidebar.markdown("### 🌡️ Temperature Scale (°C)")
-
-legend_css = """
+st.sidebar.markdown("""
 <style>
-.sidebar-legend {
+.temp-legend {
     width: 100%;
-    height: 20px;
+    height: 16px;
     border-radius: 4px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     background: linear-gradient(to right,
         rgb(255,255,204) 0%,
         rgb(255,237,160) 20%,
         rgb(254,217,118) 35%,
-        rgb(254,178,76) 55%,
-        rgb(253,141,60) 75%,
-        rgb(128,0,38) 100%
+        rgb(254,178,76)  55%,
+        rgb(253,141,60)  75%,
+        rgb(128,0,38)   100%
     );
-    border: 1px solid #444;
-}
-.legend-row {
-    font-size: 12px;
-    margin-top: -4px;
+    border: 1px solid #333;
 }
 </style>
-"""
-
-st.sidebar.markdown(legend_css, unsafe_allow_html=True)
-
-# Gradient bar
-st.sidebar.markdown("<div class='sidebar-legend'></div>", unsafe_allow_html=True)
-
-# Labels
-st.sidebar.markdown("""
-<div class='legend-row'>
-< 22°C &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 22–28°C &nbsp;&nbsp;&nbsp; 28-32°C &nbsp;&nbsp;&nbsp; > 32°C
+<div class='temp-legend'></div>
+<div style='font-size:11px; display:flex; justify-content:space-between;'>
+    <span>&lt;22°C</span>
+    <span>25°C</span>
+    <span>28°C</span>
+    <span>32°C</span>
+    <span>&gt;32°C</span>
 </div>
 """, unsafe_allow_html=True)
 
+st.sidebar.markdown("---")
 st.sidebar.markdown(
     """
-    <div style='text-align:center; font-size:12px; margin-top:40px; opacity:0.7;'>
-        Weather data provided by
-        <a href='https://open-meteo.com/' target='_blank' style='color:#aaa;'>
-        Open-Meteo.com
-        </a>
+    <div style='font-size:11px; opacity:0.6;'>
+        Data: <a href='https://open-meteo.com/' target='_blank' style='color:#aaa;'>Open-Meteo</a><br><br>
+        © Madalina Gugulica
     </div>
     """,
     unsafe_allow_html=True
 )
 
 # ------------------------------------------------------------
-# LOAD WEATHER
+# PAGE HEADER
 # ------------------------------------------------------------
-@st.cache_data
-def load_weather(city):
+st.title(f"🔥 Heat Exposure in {city}")
+st.caption("Hourly 2m air temperature by H3 cell. Select a date to explore. Taller hexagons = hotter zones.")
+
+# ------------------------------------------------------------
+# LOAD DATA
+# ------------------------------------------------------------
+@st.cache_data(ttl=3600)
+def load_weather(city: str):
     sql = load_sql("app/sql/weather.sql")
-    params = [bigquery.ScalarQueryParameter("city", "STRING", city)]
-    df = run_query(sql, params=params)
-    df["local_datetime"] = pd.to_datetime(df["local_datetime"])
-    df["date"] = df["local_datetime"].dt.date
+    df = run_query(sql, params=[city])
+    if df.empty:
+        return df
+    df["time_utc"] = pd.to_datetime(df["time_utc"])
+    df["date"] = df["time_utc"].dt.date
+    df["temperature_2m"] = df["temperature_2m"].round(2)
     return df
 
-df = load_weather(city)
+with st.spinner("Loading weather data..."):
+    df = load_weather(city)
+
 if df.empty:
-    st.warning("No weather data found.")
+    st.warning(f"No weather data available for {city}.")
     st.stop()
 
+metric = "temperature_2m"
 
 # ------------------------------------------------------------
-# DAY SLIDER
+# SUMMARY METRICS
+# ------------------------------------------------------------
+max_row  = df.loc[df[metric].idxmax()]
+max_temp = max_row[metric]
+max_date = max_row["time_utc"].strftime("%b %d, %H:%M UTC")
+avg_temp = df[metric].mean()
+min_temp = df[metric].min()
+
+col1, col2, col3 = st.columns(3)
+col1.metric("🥵 Hottest", f"{max_temp:.1f} °C", f"on {max_date}")
+col2.metric("🌡️ Average", f"{avg_temp:.1f} °C")
+col3.metric("❄️ Coolest", f"{min_temp:.1f} °C")
+
+# ------------------------------------------------------------
+# DATE SLIDER
 # ------------------------------------------------------------
 days = sorted(df["date"].unique())
-
 selected_day = st.slider(
-    "Select day",
+    "📅 Select date",
     min_value=days[0],
     max_value=days[-1],
     value=days[0],
 )
 
 df_day = df[df["date"] == selected_day].copy()
+
 if df_day.empty:
-    st.warning("No weather data for this day.")
+    st.warning("No data for this day.")
     st.stop()
 
-
 # ------------------------------------------------------------
-# METRIC
-# ------------------------------------------------------------
-metric = "max_app_temp"
-df_day[metric] = df_day[metric].round(2)
-
-
-# ------------------------------------------------------------
-# H3 INDEX
-# ------------------------------------------------------------
-df_day["h3_cell"] = df_day.apply(
-    lambda r: h3.geo_to_h3(r["lat"], r["lon"], 7),
-    axis=1
-)
-
-# ------------------------------------------------------------
-# MANUAL TEMPERATURE CLASSES
+# COLOR CLASSES
 # ------------------------------------------------------------
 COLOR_CLASSES = [
-    (0, 20,  (255, 255, 204)),   # pale yellow
+    (0,  20, (255, 255, 204)),
     (20, 22, (255, 237, 160)),
     (22, 25, (254, 217, 118)),
-    (25, 28, (254, 178, 76)),
-    (28, 32, (253, 141, 60)),
-    (32, 40, (128,0,38)),     # deep heat red
+    (25, 28, (254, 178,  76)),
+    (28, 32, (253, 141,  60)),
+    (32, 50, (128,   0,  38)),
 ]
 
-
 def classify_temp(v: float):
-    """Assign an RGB color tuple based on temperature classes."""
     for low, high, rgb in COLOR_CLASSES:
         if low <= v < high:
             return list(rgb)
     return list(COLOR_CLASSES[-1][2])
 
-
 df_day["color"] = df_day[metric].apply(classify_temp)
 
-# =====================================================================================
-# HOTTEST DAY
-# =====================================================================================
-
-max_row = df.loc[df["max_app_temp"].idxmax()]
-max_app_temp = max_row["max_app_temp"]
-max_date = max_row["local_datetime"].date()
-
-st.metric(
-    "🥵 Hottest Day",
-    f"{int(max_app_temp)} °C",
-    f"Occurred on {max_date}"
-)
-
 # ------------------------------------------------------------
-# MAP DATA
+# MAP
 # ------------------------------------------------------------
-df_map = df_day[["h3_cell", "lat", "lon", metric, "color"]]
+center_lat = df["lat"].mean()
+center_lon = df["lon"].mean()
 
-
-# ------------------------------------------------------------
-# PYDECK H3 LAYER
-# ------------------------------------------------------------
 layer = pdk.Layer(
     "H3HexagonLayer",
-    data=df_map,
+    data=df_day,
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation=metric,
-    elevation_scale=30,         # visible but not too high
+    elevation_scale=30,
     extruded=True,
     pickable=True,
-    opacity=0.70,
+    opacity=0.85,
 )
 
 view_state = pdk.ViewState(
-    latitude=df_map["lat"].mean(),
-    longitude=df_map["lon"].mean(),
+    latitude=center_lat,
+    longitude=center_lon,
     zoom=9,
     pitch=45,
     bearing=20
@@ -206,25 +177,19 @@ view_state = pdk.ViewState(
 deck = pdk.Deck(
     layers=[layer],
     initial_view_state=view_state,
-    tooltip={"text": f"Temperature: {{{metric}}} °C"},
-    map_style="https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json",
+    tooltip={
+        "html": "<b>Temperature:</b> {temperature_2m} °C",
+        "style": {"backgroundColor": "#111418", "color": "#E6E6E6", "fontSize": "13px"}
+    },
+    map_style="https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
 )
 
-st.pydeck_chart(deck)
-
+st.pydeck_chart(deck, width="stretch")
 
 # ------------------------------------------------------------
-# TIME SERIES CHART
+# TIME SERIES
 # ------------------------------------------------------------
-st.subheader(f"📈 Temperature Evolution in {city}")
+st.subheader(f"📈 Temperature Over Time — {city}")
 
-df_timeseries = df.groupby("date")[metric].mean().reset_index()
-df_timeseries["date"] = pd.to_datetime(df_timeseries["date"])
-
-st.line_chart(
-    df_timeseries,
-    x="date",
-    y=metric,
-    color=["#e31a1c"],  # deep red
-    width="stretch"
-)
+ts = df.groupby("time_utc")[metric].mean().reset_index()
+st.line_chart(ts.set_index("time_utc")[metric], color="#e31a1c", width="stretch")

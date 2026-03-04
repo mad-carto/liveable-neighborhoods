@@ -7,7 +7,10 @@ with source as (
 
 select
     city,
-    h3_cell,
+
+    -- recompute h3_cell from lat/lon directly (original h3_cell has swapped coords)
+    h3_latlng_to_cell_string(lat, lon, 7) as h3_cell,
+
     lat,
     lon,
 

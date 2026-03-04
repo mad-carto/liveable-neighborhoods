@@ -17,3 +17,8 @@ def run_query(query: str, params: list = None):
     if params:
         return con.execute(query, params).df()
     return con.execute(query).df()
+
+
+def load_sql(path: str) -> str:
+    with open(path, "r") as f:
+        return f.read()
