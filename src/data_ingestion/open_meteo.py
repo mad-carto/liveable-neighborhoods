@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Literal
 
 import geopandas as gpd
+import h3
 import pandas as pd
 import requests_cache
 from retry_requests import retry
@@ -46,7 +47,6 @@ import openmeteo_requests
 from data_ingestion.db.connection import get_conn
 
 # ── endpoints ──────────────────────────────────────────────────────────────────
-# forecast API includes past 3 months — perfect for daily ingestion
 WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 AIR_URL     = "https://air-quality-api.open-meteo.com/v1/air-quality"
 
@@ -90,9 +90,17 @@ def load_h3_centroids() -> pd.DataFrame:
         gdf = gdf.to_crs("EPSG:4326")
 
     cent = gdf.to_crs(3857).centroid.to_crs(4326)
+
+    # recompute h3_cell correctly from centroid lat/lon
+    # (original parquet has swapped coordinates)
+    h3_cells = [
+        h3.geo_to_h3(lat, lon, 7)
+        for lat, lon in zip(cent.y.values, cent.x.values)
+    ]
+
     return pd.DataFrame({
         "city":    gdf["city"].astype(str).values,
-        "h3_cell": gdf["h3_cell"].astype(str).values,
+        "h3_cell": h3_cells,
         "lat":     cent.y.values,
         "lon":     cent.x.values,
     })
@@ -100,10 +108,6 @@ def load_h3_centroids() -> pd.DataFrame:
 
 # ── idempotency ────────────────────────────────────────────────────────────────
 def already_loaded(con, city: str, dataset: Dataset, date_str: str) -> bool:
-    """
-    Returns True if yesterday's data is already in MotherDuck for
-    this city + dataset combination.
-    """
     table = (
         "raw.openmeteo_weather"
         if dataset == "weather"
@@ -159,10 +163,6 @@ def fetch_batch(
     batch:    pd.DataFrame,
     date_str: str,
 ) -> pd.DataFrame:
-    """
-    Fetches weather or air quality for a batch of H3 cells for one day.
-    Returns a DataFrame ready to INSERT into MotherDuck.
-    """
     url      = WEATHER_URL if dataset == "weather" else AIR_URL
     measures = WEATHER_VARS if dataset == "weather" else AIR_VARS
 
@@ -172,8 +172,8 @@ def fetch_batch(
         "start_date": date_str,
         "end_date":   date_str,
         "hourly":     measures,
-        "timezone":   "UTC"   
-        }
+        "timezone":   "UTC"
+    }
 
     responses = call_api(client, url, params)
 
@@ -204,7 +204,6 @@ def fetch_batch(
         for j, name in enumerate(measures):
             df[name] = hourly.Variables(j).ValuesAsNumpy()
 
-        # keep only the target date
         df = df[df["time_utc"].dt.date == pd.to_datetime(date_str).date()]
         dfs.append(df)
 
@@ -220,9 +219,9 @@ def insert_weather(con, df: pd.DataFrame) -> int:
         SELECT city, h3_cell, time_utc,
                temperature_2m, apparent_temperature, relative_humidity_2m
         FROM df
-        WHERE temperature_2m     IS NOT NULL
-           OR apparent_temperature IS NOT NULL
-           OR relative_humidity_2m IS NOT NULL
+        WHERE temperature_2m       IS NOT NULL
+           OR apparent_temperature  IS NOT NULL
+           OR relative_humidity_2m  IS NOT NULL
     """)
     return len(df)
 
@@ -235,9 +234,9 @@ def insert_air_quality(con, df: pd.DataFrame) -> int:
         SELECT city, h3_cell, time_utc,
                pm2_5, nitrogen_dioxide, ozone
         FROM df
-        WHERE pm2_5            IS NOT NULL
-           OR nitrogen_dioxide IS NOT NULL
-           OR ozone            IS NOT NULL
+        WHERE pm2_5             IS NOT NULL
+           OR nitrogen_dioxide  IS NOT NULL
+           OR ozone             IS NOT NULL
     """)
     return len(df)
 
@@ -321,7 +320,6 @@ def main() -> None:
                 if str(e) == "HOURLY_LIMIT":
                     print("🕒 Hourly limit hit — sleeping 60 minutes then resuming...")
                     time.sleep(3600)
-                    # retry the same city
                     try:
                         if args.dataset in ("weather", "both"):
                             ingest_city(client, con, city, city_df, "weather", date_str)

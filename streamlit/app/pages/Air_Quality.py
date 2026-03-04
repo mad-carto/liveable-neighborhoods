@@ -1,3 +1,4 @@
+import numpy as np
 import streamlit as st
 import pandas as pd
 import pydeck as pdk
@@ -8,10 +9,23 @@ from motherduck import run_query, load_sql
 # PAGE CONFIG
 # =====================================================================================
 st.set_page_config(
-    page_title="🌬️ Air Quality — Liveable Neighborhoods",
+    page_title="Air Quality — Liveable Neighborhoods",
     page_icon="🌬️",
     layout="wide"
 )
+
+# =====================================================================================
+# PYDECK HELPER
+# =====================================================================================
+def sanitize_for_pydeck(df: pd.DataFrame) -> list:
+    """Convert DataFrame to plain Python dicts safe for pydeck JSON serialization."""
+    df = df.copy()
+    for col in df.columns:
+        if df[col].dtype == object:
+            continue
+        df[col] = df[col].astype(object).where(df[col].notna(), other=None)
+    return df.to_dict("records")
+
 
 # =====================================================================================
 # EPA AQI CONSTANTS
@@ -73,7 +87,7 @@ def compute_aqi(conc, pollutant):
     return None
 
 def classify_aqi_color(aqi):
-    if aqi is None or pd.isna(aqi):
+    if aqi is None or (isinstance(aqi, float) and np.isnan(aqi)):
         return [200, 200, 200]
     for low, high, rgb in AQI_COLORS:
         if low <= aqi <= high:
@@ -81,7 +95,7 @@ def classify_aqi_color(aqi):
     return [126, 0, 35]
 
 def classify_aqi_category(aqi):
-    if aqi is None or pd.isna(aqi):
+    if aqi is None or (isinstance(aqi, float) and np.isnan(aqi)):
         return "Unknown"
     for (low, high), name in AQI_NAMES.items():
         if low <= aqi <= high:
@@ -146,9 +160,9 @@ def load_data(city: str):
         return df
     df["time_utc"] = pd.to_datetime(df["time_utc"])
     df["date"] = df["time_utc"].dt.date
-    df["pm25"] = df["pm25"].round(2)
-    df["no2"]  = df["no2"].round(2)
-    df["o3"]   = df["o3"].round(2)
+    df["pm25"] = pd.to_numeric(df["pm25"], errors="coerce").round(2)
+    df["no2"]  = pd.to_numeric(df["no2"],  errors="coerce").round(2)
+    df["o3"]   = pd.to_numeric(df["o3"],   errors="coerce").round(2)
     return df
 
 with st.spinner("Loading air quality data..."):
@@ -170,12 +184,18 @@ df["aqi"]      = df["aqi"].round(2)
 # =====================================================================================
 # SUMMARY METRICS
 # =====================================================================================
-max_row = df.loc[df["aqi"].idxmax()]
-max_aqi = max_row["aqi"]
-max_cat = classify_aqi_category(max_aqi)
+df_clean = df.dropna(subset=["aqi"])
+
+if df_clean.empty:
+    st.warning("No AQI data available for this city.")
+    st.stop()
+
+max_row  = df_clean.loc[df_clean["aqi"].idxmax()]
+max_aqi  = max_row["aqi"]
+max_cat  = classify_aqi_category(max_aqi)
 max_date = max_row["time_utc"].strftime("%b %d, %H:%M UTC")
-avg_aqi = df["aqi"].mean()
-avg_cat = classify_aqi_category(avg_aqi)
+avg_aqi  = df_clean["aqi"].mean()
+avg_cat  = classify_aqi_category(avg_aqi)
 
 col1, col2, col3 = st.columns(3)
 col1.metric("📊 Worst AQI", f"{int(max_aqi)} — {max_cat}", f"on {max_date}")
@@ -186,27 +206,35 @@ col3.metric("🏙️ City", city)
 # DATE SLIDER
 # =====================================================================================
 days = sorted(df["date"].unique())
-selected_day = st.slider(
-    "📅 Select date",
-    min_value=min(days),
-    max_value=max(days),
-    value=min(days),
-    format="YYYY-MM-DD"
-)
+
+if len(days) > 1:
+    selected_day = st.slider(
+        "📅 Select date",
+        min_value=days[0],
+        max_value=days[-1],
+        value=days[0],
+        format="YYYY-MM-DD"
+    )
+else:
+    selected_day = days[0]
+    st.info(f"📅 Showing data for {selected_day}")
 
 df_day = df[df["date"] == selected_day].copy()
 df_day["color"]    = df_day[selected_layer].apply(classify_aqi_color)
 df_day["category"] = df_day[selected_layer].apply(classify_aqi_category)
+df_day["h3_cell"]  = df_day["h3_cell"].astype(str)
 
 # =====================================================================================
 # MAP
 # =====================================================================================
-center_lat = df["lat"].mean()
-center_lon = df["lon"].mean()
+center_lat = float(df["lat"].mean())
+center_lon = float(df["lon"].mean())
 
 layer = pdk.Layer(
     "H3HexagonLayer",
-    data=df_day,
+    data=sanitize_for_pydeck(
+        df_day[["h3_cell", "color", "category", "aqi", "pm25", "no2", "o3", selected_layer]]
+    ),
     get_hexagon="h3_cell",
     get_fill_color="color",
     get_elevation=selected_layer,
