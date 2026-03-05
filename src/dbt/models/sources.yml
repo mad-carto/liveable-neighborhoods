@@ -8,5 +8,4 @@ sources:
       - name: all_capitals_h3
       - name: openaq_measurements
       - name: openaq_sensors
-      - name: openmeteo_weather
       - name: openmeteo_air_quality

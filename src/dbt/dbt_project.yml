@@ -16,9 +16,6 @@ vars:
 
 models:
   liveable_neighborhoods:
-    staging:
-      +schema:       staging
-      +materialized: view
     intermediate:
       +schema:       intermediate
       +materialized: view

@@ -1,8 +1,8 @@
 with esa_cells as (
     select distinct
         city,
-        h3_cell
-    from {{ ref('stg_esa__h3_landcover') }}
+        h3_latlng_to_cell_string(lat, lon, {{ var('h3_resolution') }}) as h3_cell
+    from {{ source('raw', 'all_capitals_h3') }}
 ),
 
 sensors as (

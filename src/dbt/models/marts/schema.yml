@@ -16,16 +16,6 @@ models:
                 min_value: 0
                 max_value: 1
 
-  - name: mart_h3_weather_hourly
-    description: Hourly weather per H3 cell from Open-Meteo
-    columns:
-      - name: city
-        data_tests: [not_null]
-      - name: h3_cell
-        data_tests: [not_null]
-      - name: time_utc
-        data_tests: [not_null]
-
   - name: mart_h3_air_quality_hourly
     description: >
       Hourly air quality per H3 cell. 3-tier source priority:
@@ -46,7 +36,7 @@ models:
   - name: mart_h3_hourly
     description: >
       Primary Streamlit mart. One row per (city, h3_cell, hour)
-      with air quality, weather, and greenness all joined together.
+      with all 5 EAQI pollutants and greenness joined together.
     columns:
       - name: city
         data_tests: [not_null]

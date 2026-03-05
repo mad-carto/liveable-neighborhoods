@@ -3,18 +3,44 @@ src/data_ingestion/open_aq_bbox.py
 ====================================
 OpenAQ daily ingestion → MotherDuck
 
-Fetches yesterday's pm25 + no2 measurements for all 42 cities.
-Run daily via GitHub Actions — accumulates historical data over time.
+Fetches yesterday's measurements for all 42 cities covering all 5 EAQI pollutants:
+pm25, pm10, no2, o3, so2
 
 Strategy
 --------
-- Sensor discovery is checkpointed — only runs once, saved to
-  raw.openaq_sensors. Only sensors active within last 7 days kept.
+- Sensor discovery is checkpointed — only runs once, saved to raw.openaq_sensors.
+  Only sensors active within last 7 days kept.
 - Fetches yesterday's data only — active sensors have max 24 rows,
-  no pagination needed, no date filter API bug.
+  no pagination needed.
 - Writes directly to raw.openaq_measurements.
 - Idempotent — INSERT OR IGNORE skips already loaded rows.
 - If a day is missed, rerun with --date YYYY-MM-DD to backfill.
+
+Tables (run once in MotherDuck):
+
+    CREATE TABLE raw.openaq_sensors (
+        sensor_id     INTEGER PRIMARY KEY,
+        location_id   INTEGER,
+        city          VARCHAR,
+        parameter     VARCHAR,
+        lat           DOUBLE,
+        lon           DOUBLE,
+        locality      VARCHAR,
+        last_reported VARCHAR
+    );
+
+    CREATE TABLE raw.openaq_measurements (
+        sensor_id   INTEGER,
+        time_utc    TIMESTAMPTZ,
+        city        VARCHAR,
+        location_id INTEGER,
+        parameter   VARCHAR,
+        value       DOUBLE,
+        lat         DOUBLE,
+        lon         DOUBLE,
+        locality    VARCHAR,
+        PRIMARY KEY (sensor_id, time_utc)
+    );
 
 Run
 ---
@@ -51,10 +77,11 @@ BASE_URL          = "https://api.openaq.org/v3"
 LOCATIONS_URL     = f"{BASE_URL}/locations"
 SENSOR_HOURLY_URL = f"{BASE_URL}/sensors/{{sensor_id}}/measurements/hourly"
 
-TARGET_PARAMS    = frozenset({"pm25", "no2", "o3"})
-PAGE_SIZE        = 100
-MAX_RETRIES      = 5
-REQUEST_SLEEP_S  = 0.5
+# All 5 EAQI pollutants
+TARGET_PARAMS   = frozenset({"pm25", "pm10", "no2", "o3", "so2"})
+PAGE_SIZE       = 100
+MAX_RETRIES     = 5
+REQUEST_SLEEP_S = 0.5
 
 # sensors must have reported within this many days to be considered active
 ACTIVE_WITHIN_DAYS = 7
@@ -107,18 +134,12 @@ def api_get(
     url:     str,
     params:  Dict,
 ) -> Tuple[Optional[Dict], bool]:
-    """
-    Single GET with retry logic.
-    Returns (data, window_too_large).
-    """
     headers = {"X-API-Key": API_KEY}
     backoff = 3
 
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            resp = session.get(
-                url, headers=headers, params=params, timeout=15
-            )
+            resp = session.get(url, headers=headers, params=params, timeout=15)
         except requests.exceptions.Timeout:
             print(f"⏳ Timeout attempt {attempt}/{MAX_RETRIES}. Sleeping {backoff}s.")
             time.sleep(backoff)
@@ -159,10 +180,14 @@ def normalize_param(param: Dict) -> Optional[str]:
     disp = (param.get("displayName") or "").lower().replace(" ", "")
     if "pm25" in name or "pm2.5" in disp or ("pm2" in disp and "5" in disp):
         return "pm25"
+    if "pm10" in name or "pm10" in disp:
+        return "pm10"
     if "no2" in name or "no₂" in disp:
         return "no2"
     if name == "o3" or "o₃" in disp or "ozone" in name:
         return "o3"
+    if "so2" in name or "so₂" in disp or "sulphur" in name or "sulfur" in name:
+        return "so2"
     return None
 
 
@@ -175,8 +200,7 @@ def sensors_already_discovered(con) -> bool:
 
 def reset_sensors(con) -> None:
     con.execute("DELETE FROM raw.openaq_sensors")
-    con.execute("DELETE FROM raw.openaq_locations")
-    print("🗑️  Cleared sensors and locations — will re-discover on next run.")
+    print("🗑️  Cleared sensors — will re-discover on next run.")
 
 
 def discover_and_save_sensors(
@@ -185,13 +209,8 @@ def discover_and_save_sensors(
     cities_gdf: gpd.GeoDataFrame,
     only_city:  str = "",
 ) -> List[Dict]:
-    """
-    Discovers active sensors for all cities.
-    Only keeps sensors that reported within the last ACTIVE_WITHIN_DAYS days.
-    Saves to raw.openaq_sensors and raw.openaq_locations.
-    """
     print("🔍 Discovering active sensors (first run only)...")
-    cutoff    = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=ACTIVE_WITHIN_DAYS)
+    cutoff      = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=ACTIVE_WITHIN_DAYS)
     all_sensors = []
 
     for row in cities_gdf.itertuples(index=False):
@@ -205,7 +224,6 @@ def discover_and_save_sensors(
             print(f"  ⚠️  No locations found for {city}")
             continue
 
-        loc_rows  = []
         sens_rows = []
         skipped   = 0
 
@@ -215,10 +233,6 @@ def discover_and_save_sensors(
             lat    = coords.get("latitude")
             lon    = coords.get("longitude")
 
-            country = loc.get("country")
-            if isinstance(country, dict):
-                country = country.get("code") or country.get("name")
-
             last     = loc.get("datetimeLast") or {}
             last_utc = last.get("utc") if isinstance(last, dict) else None
             last_dt  = pd.to_datetime(last_utc, utc=True) if last_utc else None
@@ -226,16 +240,6 @@ def discover_and_save_sensors(
             if last_dt is None or last_dt < cutoff:
                 skipped += 1
                 continue
-
-            loc_rows.append({
-                "location_id":   loc_id,
-                "city":          city,
-                "location_name": loc.get("name"),
-                "locality":      loc.get("locality") or loc.get("city"),
-                "country":       country,
-                "lat":           lat,
-                "lon":           lon,
-            })
 
             for s in loc.get("sensors", []) or []:
                 sensor_id = s.get("id")
@@ -251,27 +255,6 @@ def discover_and_save_sensors(
                         "locality":     loc.get("locality") or loc.get("city"),
                         "last_reported": last_utc,
                     })
-                    all_sensors.append({
-                        "sensor_id":    int(sensor_id),
-                        "location_id":  int(loc_id),
-                        "city":         city,
-                        "parameter":    p_key,
-                        "lat":          lat,
-                        "lon":          lon,
-                        "locality":     loc.get("locality") or loc.get("city"),
-                        "last_reported": last_utc,
-                    })
-
-        if loc_rows:
-            df_loc = pd.DataFrame(loc_rows)
-            con.execute("""
-                INSERT OR IGNORE INTO raw.openaq_locations
-                    (location_id, city, location_name,
-                     locality, country, lat, lon)
-                SELECT location_id, city, location_name,
-                       locality, country, lat, lon
-                FROM df_loc
-            """)
 
         if sens_rows:
             df_sens = pd.DataFrame(sens_rows)
@@ -283,6 +266,7 @@ def discover_and_save_sensors(
                        lat, lon, locality, last_reported
                 FROM df_sens
             """)
+            all_sensors.extend(sens_rows)
 
         print(f"  ✅ {city}: {len(sens_rows)} active sensors "
               f"({skipped} inactive skipped)")
@@ -325,48 +309,37 @@ def load_sensors_from_motherduck(con, only_city: str = "") -> List[Dict]:
     return con.execute(query, params).df().to_dict("records")
 
 
-# ── fetch yesterday's measurements ────────────────────────────────────────────
-def already_loaded(con, sensor_id: int, parameter: str, date_str: str) -> bool:
-    """Returns True if this sensor already has data for this date."""
+# ── fetch measurements ─────────────────────────────────────────────────────────
+def already_loaded(con, sensor_id: int, date_str: str) -> bool:
     count = con.execute("""
         SELECT count(*)
         FROM raw.openaq_measurements
-        WHERE sensor_id = ?
-          AND parameter = ?
+        WHERE sensor_id    = ?
           AND time_utc::DATE = ?::DATE
-    """, [sensor_id, parameter, date_str]).fetchone()[0]
+    """, [sensor_id, date_str]).fetchone()[0]
     return count > 0
 
 
-def fetch_yesterday(
+def fetch_measurements(
     session:   requests.Session,
     sensor_id: int,
     date_str:  str,
 ) -> Optional[List[Dict]]:
-    """
-    Fetches one day of measurements for one sensor.
-    Active sensors have max 24 rows — no pagination needed.
-    Returns None on unrecoverable error.
-    """
-    url = SENSOR_HOURLY_URL.format(sensor_id=sensor_id)
+    url    = SENSOR_HOURLY_URL.format(sensor_id=sensor_id)
     params = {
-    "datetime_from": f"{date_str}T00:00:00Z",
-    "datetime_to":   f"{date_str}T23:59:59Z",
-    "limit":         PAGE_SIZE,
-    "page":          1,
+        "datetime_from": f"{date_str}T00:00:00Z",
+        "datetime_to":   f"{date_str}T23:59:59Z",
+        "limit":         PAGE_SIZE,
+        "page":          1,
     }
-
     data, too_large = api_get(session, url, params)
 
     if too_large:
         print(f"  ⚠️  408 on sensor {sensor_id} {date_str} — skipping")
         return None
-
     if not data:
         return []
-
-    results = data.get("results", [])
-    return results
+    return data.get("results", [])
 
 
 def insert_measurements(con, rows: List[Dict], sensor: Dict) -> int:
@@ -386,8 +359,7 @@ def insert_measurements(con, rows: List[Dict], sensor: Dict) -> int:
             "city":        sensor["city"],
             "location_id": sensor["location_id"],
             "parameter":   sensor["parameter"],
-            "value":       float(val),
-            "unit":        item.get("unit"),
+            "value":       round(float(val), 2),
             "lat":         sensor.get("lat"),
             "lon":         sensor.get("lon"),
             "locality":    sensor.get("locality"),
@@ -403,9 +375,9 @@ def insert_measurements(con, rows: List[Dict], sensor: Dict) -> int:
     con.execute("""
         INSERT OR IGNORE INTO raw.openaq_measurements
             (sensor_id, time_utc, city, location_id, parameter,
-             value, unit, lat, lon, locality)
+             value, lat, lon, locality)
         SELECT sensor_id, time_utc, city, location_id, parameter,
-               value, unit, lat, lon, locality
+               value, lat, lon, locality
         FROM df
     """)
     return len(df)
@@ -419,34 +391,29 @@ def run_ingestion(
     date_str:  str,
     only_city: str = "",
 ) -> None:
+    filtered = [s for s in sensors if not only_city or s["city"] == only_city]
     total    = 0
     skipped  = 0
-    filtered = [
-        s for s in sensors
-        if not only_city or s["city"] == only_city
-    ]
 
     print(f"\n📋 Fetching {date_str} for {len(filtered)} sensors")
 
     for sensor in filtered:
         sensor_id = sensor["sensor_id"]
-        parameter = sensor["parameter"]
-        city      = sensor["city"]
 
-        if already_loaded(con, sensor_id, parameter, date_str):
+        if already_loaded(con, sensor_id, date_str):
             skipped += 1
             continue
 
-        rows = fetch_yesterday(session, sensor_id, date_str)
+        rows = fetch_measurements(session, sensor_id, date_str)
         time.sleep(REQUEST_SLEEP_S)
 
         if rows is None:
             continue
 
-        n = insert_measurements(con, rows, sensor)
+        n      = insert_measurements(con, rows, sensor)
         total += n
-
-        print(f"  ✅ sensor={sensor_id} ({parameter}) {city} → {n} rows")
+        print(f"  ✅ sensor={sensor_id} ({sensor['parameter']}) "
+              f"{sensor['city']} → {n} rows")
 
     print(f"\n✅ Done. Inserted {total:,} rows. "
           f"Skipped {skipped} already-loaded sensors.")
@@ -456,7 +423,7 @@ def run_ingestion(
 def parse_args() -> argparse.Namespace:
     yesterday = (date.today() - timedelta(days=1)).strftime("%Y-%m-%d")
     p = argparse.ArgumentParser(
-        description="Ingest OpenAQ pm25+no2 daily into MotherDuck."
+        description="Ingest OpenAQ daily measurements into MotherDuck."
     )
     p.add_argument("--date",          default=yesterday,
                    help=f"Date to fetch (YYYY-MM-DD). Defaults to yesterday ({yesterday})")
@@ -497,7 +464,7 @@ def main() -> None:
             print("⚠️  No active sensors found. Exiting.")
             return
 
-        # step 2: fetch yesterday
+        # step 2: fetch measurements
         run_ingestion(session, con, sensors, args.date, only_city=args.only_city)
 
 
