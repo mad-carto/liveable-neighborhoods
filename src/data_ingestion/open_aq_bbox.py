@@ -8,6 +8,7 @@ pm25, pm10, no2, o3, so2
 
 Strategy
 --------
+- Uses admin boundary polygons to derive one buffered bounding box per city.
 - Sensor discovery is checkpointed — only runs once, saved to raw.openaq_sensors.
   Only sensors active within last 7 days kept.
 - Fetches yesterday's data only — active sensors have max 24 rows,
@@ -94,19 +95,21 @@ def _find_repo_root(start: Path) -> Path:
     raise RuntimeError("Repo root not found.")
 
 REPO_ROOT = _find_repo_root(Path(__file__))
-ESA_ALL   = REPO_ROOT / "src" / "data" / "raw" / "esa_worldcover" / "year=2021" / "all_capitals_h3.parquet"
+ADMIN_BOUNDARIES = REPO_ROOT / "src" / "data" / "raw" / "admin_boudaries_european_capitals.parquet"
 
 
 # ── helpers ────────────────────────────────────────────────────────────────────
 def load_city_geoms(buffer_m: int = 3_000) -> gpd.GeoDataFrame:
-    if not ESA_ALL.exists():
-        raise FileNotFoundError(f"Missing ESA file: {ESA_ALL}")
-    gdf = gpd.read_parquet(ESA_ALL)
+    if not ADMIN_BOUNDARIES.exists():
+        raise FileNotFoundError(f"Missing admin boundaries file: {ADMIN_BOUNDARIES}")
+    gdf = gpd.read_parquet(ADMIN_BOUNDARIES)
     if gdf.crs is None:
         gdf = gdf.set_crs("EPSG:4326")
     elif str(gdf.crs) != "EPSG:4326":
         gdf = gdf.to_crs("EPSG:4326")
-    cities   = gdf[["city", "geometry"]].dissolve(by="city").reset_index()
+    cities = gdf[["city", "geometry"]].copy()
+    cities["geometry"] = cities.geometry.buffer(0)
+    cities = cities.dissolve(by="city").reset_index()
     cities_m = cities.to_crs(3857)
     cities_m["geometry"] = cities_m.geometry.buffer(buffer_m)
     return cities_m.to_crs(4326)

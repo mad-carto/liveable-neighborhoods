@@ -6,6 +6,47 @@ sources:
     schema: raw
     tables:
       - name: all_capitals_h3
+        columns:
+          - name: city
+            data_tests: [not_null]
+          - name: h3_cell
+            data_tests: [not_null]
+          - name: green_fraction
+            data_tests:
+              - not_null
+              - dbt_utils.accepted_range:
+                  arguments:
+                    min_value: 0
+                    max_value: 1
       - name: openaq_measurements
+        columns:
+          - name: sensor_id
+            data_tests: [not_null]
+          - name: time_utc
+            data_tests: [not_null]
+          - name: parameter
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ["pm25", "pm10", "no2", "o3", "so2"]
       - name: openaq_sensors
+        columns:
+          - name: sensor_id
+            data_tests: [not_null, unique]
+          - name: city
+            data_tests: [not_null]
+          - name: parameter
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ["pm25", "pm10", "no2", "o3", "so2"]
       - name: openmeteo_air_quality
+        columns:
+          - name: city
+            data_tests: [not_null]
+          - name: h3_cell
+            data_tests: [not_null]
+          - name: time_utc
+            data_tests: [not_null]

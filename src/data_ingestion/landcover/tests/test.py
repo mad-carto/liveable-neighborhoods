@@ -14,7 +14,7 @@ from esa_worldcover.compute_city import compute_h3_areas_for_city
 # TRUE BUFFER DISTANCES (meters)
 # --------------------------------------------------------
 RASTER_BUFFER_M = 1500   # 1 km buffer for raster clipping
-H3_BUFFER_M = 500       # 550 m buffer for H3 polyfill coverage
+H3_BUFFER_M = 500       # 500 m buffer for H3 coverage
 
 
 # --------------------------------------------------------

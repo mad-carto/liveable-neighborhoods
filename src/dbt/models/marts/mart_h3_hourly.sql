@@ -30,9 +30,16 @@ select
     aq.so2,
     aq.aq_source,
     g.green_fraction,
+    g.green_m2,
+    g.total_m2,
     g.trees_m2,
+    g.shrubland_m2,
+    g.grassland_m2,
+    g.cropland_m2,
     g.built_m2,
+    g.bare_m2,
     g.water_m2,
+    g.wetland_m2,
     g.lat,
     g.lon
 

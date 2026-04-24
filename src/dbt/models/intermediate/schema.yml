@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: int_sensors_to_h3
+    description: OpenAQ sensors assigned to H3 cells.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - sensor_id
+              - parameter
+    columns:
+      - name: sensor_id
+        data_tests: [not_null]
+      - name: city
+        data_tests: [not_null]
+      - name: parameter
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["pm25", "pm10", "no2", "o3", "so2"]
+      - name: h3_cell
+        data_tests: [not_null]
+
+  - name: int_aq_coverage
+    description: H3 air-quality coverage tier for each city cell.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - city
+              - h3_cell
+    columns:
+      - name: city
+        data_tests: [not_null]
+      - name: h3_cell
+        data_tests: [not_null]
+      - name: coverage_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["DIRECT", "NEIGHBOR", "NONE"]

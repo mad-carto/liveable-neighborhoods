@@ -32,7 +32,7 @@ def main():
     # (original parquet has swapped coordinates)
     print("🔄 Recomputing H3 indices from lat/lon...")
     gdf["h3_cell"] = gdf.apply(
-        lambda r: h3.geo_to_h3(r["lat"], r["lon"], 7), axis=1
+        lambda r: h3.latlng_to_cell(r["lat"], r["lon"], 7), axis=1
     )
 
     # Drop geometry — DuckDB can't store it as a native column

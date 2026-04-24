@@ -3,9 +3,15 @@ version: 2
 models:
   - name: mart_h3_greenness
     description: Static greenness index per H3 cell
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - city
+              - h3_cell
     columns:
       - name: h3_cell
-        data_tests: [not_null, unique]
+        data_tests: [not_null]
       - name: city
         data_tests: [not_null]
       - name: green_fraction
@@ -20,6 +26,13 @@ models:
     description: >
       Hourly air quality per H3 cell. 3-tier source priority:
       openaq_direct → openaq_neighbor → openmeteo fallback.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - city
+              - h3_cell
+              - time_utc
     columns:
       - name: city
         data_tests: [not_null]
@@ -37,6 +50,13 @@ models:
     description: >
       Primary Streamlit mart. One row per (city, h3_cell, hour)
       with all 5 EAQI pollutants and greenness joined together.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - city
+              - h3_cell
+              - time_utc
     columns:
       - name: city
         data_tests: [not_null]

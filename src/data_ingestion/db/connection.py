@@ -24,14 +24,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # ── connection ─────────────────────────────────────────────────────────────────
-_TOKEN = os.environ.get("MOTHERDUCK_TOKEN")
-if not _TOKEN:
-    raise ValueError(
-        "MOTHERDUCK_TOKEN not set. "
-        "Add it to your .env file or export it as an environment variable."
-    )
+DATABASE_NAME = os.environ.get("MOTHERDUCK_DATABASE", "liveable")
 
-CONN_STR = f"md:liveable?motherduck_token={_TOKEN}"
+
+def get_conn_str() -> str:
+    token = os.environ.get("MOTHERDUCK_TOKEN")
+    if not token:
+        raise ValueError(
+            "MOTHERDUCK_TOKEN not set. "
+            "Add it to your .env file or export it as an environment variable."
+        )
+    return f"md:{DATABASE_NAME}?motherduck_token={token}"
 
 
 # ── connection factory ─────────────────────────────────────────────────────────
@@ -44,7 +47,7 @@ def get_conn(read_only: bool = False):
         with get_conn() as con:
             con.execute("SELECT count(*) FROM raw.openaq_measurements").fetchone()
     """
-    con = duckdb.connect(CONN_STR, read_only=read_only)
+    con = duckdb.connect(get_conn_str(), read_only=read_only)
     try:
         yield con
     finally:
@@ -55,31 +58,29 @@ def get_conn(read_only: bool = False):
 _DDL = """
 CREATE SCHEMA IF NOT EXISTS raw;
 
-CREATE TABLE IF NOT EXISTS raw.esa_h3_landcover (
-    city            VARCHAR     NOT NULL,
-    h3_cell         VARCHAR     NOT NULL,
-    h3_resolution   UTINYINT,
-    lc_class        UTINYINT    NOT NULL,
-    lc_label        VARCHAR,
-    area_m2         DOUBLE,
-    area_fraction   DOUBLE,
+CREATE TABLE IF NOT EXISTS raw.all_capitals_h3 (
+    city            VARCHAR NOT NULL,
+    h3_cell         VARCHAR NOT NULL,
+    trees_m2        DOUBLE,
+    shrubland_m2    DOUBLE,
+    grassland_m2    DOUBLE,
+    cropland_m2     DOUBLE,
+    built_m2        DOUBLE,
+    bare_m2         DOUBLE,
+    water_m2        DOUBLE,
+    wetland_m2      DOUBLE,
+    nodata_m2       DOUBLE,
+    lichen_m2       DOUBLE,
+    snow_m2         DOUBLE,
+    green_m2        DOUBLE,
+    total_m2        DOUBLE,
+    green_fraction  DOUBLE,
     lat             DOUBLE,
     lon             DOUBLE,
-    PRIMARY KEY (city, h3_cell, lc_class)
+    PRIMARY KEY (city, h3_cell)
 );
 
-CREATE TABLE IF NOT EXISTS raw.openaq_locations (
-    location_id     INTEGER     NOT NULL PRIMARY KEY,
-    city            VARCHAR,
-    location_name   VARCHAR,
-    locality        VARCHAR,
-    country         VARCHAR,
-    lat             DOUBLE,
-    lon             DOUBLE,
-    ingested_at     TIMESTAMPTZ DEFAULT now()
-);
-
-CREATE OR REPLACE TABLE raw.openaq_sensors (
+CREATE TABLE IF NOT EXISTS raw.openaq_sensors (
     sensor_id       INTEGER     NOT NULL PRIMARY KEY,
     location_id     INTEGER,
     city            VARCHAR,
@@ -120,8 +121,10 @@ CREATE TABLE IF NOT EXISTS raw.openmeteo_air_quality (
     h3_cell             VARCHAR     NOT NULL,
     time_utc            TIMESTAMPTZ NOT NULL,
     pm2_5               DOUBLE,
+    pm10                DOUBLE,
     nitrogen_dioxide    DOUBLE,
     ozone               DOUBLE,
+    sulphur_dioxide     DOUBLE,
     PRIMARY KEY (city, h3_cell, time_utc)
 );
 
@@ -138,91 +141,72 @@ CREATE TABLE IF NOT EXISTS raw.openaq_ingest_checkpoint (
 
 def init_schema() -> None:
     """
-    Create all raw tables in MotherDuck if they don't exist.
-    Safe to run multiple times — all statements use IF NOT EXISTS.
+    Create and migrate raw tables in MotherDuck.
+    Safe to run multiple times: table creation is IF NOT EXISTS and
+    additive migrations use ADD COLUMN IF NOT EXISTS.
     Call this once before any ingestion run.
     """
-    con = duckdb.connect(CONN_STR)
+    con = duckdb.connect(get_conn_str())
     try:
         for stmt in _DDL.split(";"):
             stmt = stmt.strip()
             if stmt:
                 con.execute(stmt)
-        print("✅ Schema initialised in MotherDuck (md:liveable → raw.*)")
+        con.execute("""
+            ALTER TABLE raw.openmeteo_air_quality
+            ADD COLUMN IF NOT EXISTS pm10 DOUBLE
+        """)
+        con.execute("""
+            ALTER TABLE raw.openmeteo_air_quality
+            ADD COLUMN IF NOT EXISTS sulphur_dioxide DOUBLE
+        """)
+        con.execute("""
+            ALTER TABLE raw.all_capitals_h3
+            ADD COLUMN IF NOT EXISTS green_fraction DOUBLE
+        """)
+        con.execute("""
+            ALTER TABLE raw.all_capitals_h3
+            ADD COLUMN IF NOT EXISTS green_m2 DOUBLE
+        """)
+        con.execute("""
+            ALTER TABLE raw.all_capitals_h3
+            ADD COLUMN IF NOT EXISTS total_m2 DOUBLE
+        """)
+        print(f"✅ Schema initialised in MotherDuck (md:{DATABASE_NAME} → raw.*)")
     finally:
         con.close()
 
 
-def get_completed_chunks(con: duckdb.DuckDBPyConnection) -> set[tuple]:
+def reset_database() -> None:
     """
-    Returns a set of (sensor_id, parameter, chunk_date) tuples
-    that have already been successfully fetched.
-    Used by open_aq_bbox.py to skip already-completed work.
-
-        completed = get_completed_chunks(con)
-        if (sensor_id, parameter, chunk_date) in completed:
-            continue
+    Drop this project's MotherDuck schemas and recreate the raw schema.
+    This deletes ingested raw data and dbt outputs, but leaves the database itself.
     """
-    rows = con.execute("""
-        SELECT sensor_id, parameter, chunk_date::VARCHAR
-        FROM raw.openaq_ingest_checkpoint
-    """).fetchall()
-    return set(rows)
+    con = duckdb.connect(get_conn_str())
+    try:
+        for schema in ("marts", "intermediate", "raw"):
+            con.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+            print(f"🗑️  Dropped schema if it existed: {schema}")
+    finally:
+        con.close()
 
-
-def mark_chunk_done(
-    con: duckdb.DuckDBPyConnection,
-    sensor_id: int,
-    city: str,
-    parameter: str,
-    chunk_date: str,
-) -> None:
-    """
-    Record a successfully fetched (sensor, parameter, date) chunk.
-    Called immediately after each successful API fetch + INSERT.
-
-        mark_chunk_done(con, sensor_id=123, city="Berlin",
-                        parameter="pm25", chunk_date="2025-07-01")
-    """
-    con.execute("""
-        INSERT OR IGNORE INTO raw.openaq_ingest_checkpoint
-            (sensor_id, city, parameter, chunk_date, fetched_at)
-        VALUES (?, ?, ?, ?, now())
-    """, [sensor_id, city, parameter, chunk_date])
-
-
-def is_july_complete(con: duckdb.DuckDBPyConnection, expected_sensors: list[dict]) -> bool:
-    """
-    Returns True if every (sensor_id, parameter, chunk_date) combination
-    for July 2025 has been marked done in the checkpoint table.
-
-    Used by the GitHub Actions workflow to decide whether to trigger dbt.
-
-        if is_july_complete(con, sensors):
-            run_dbt()
-    """
-    # Build the full expected set: every sensor × every day in July
-    import pandas as pd
-    july_dates = pd.date_range("2025-07-01", "2025-07-31", freq="D").strftime("%Y-%m-%d").tolist()
-
-    expected = {
-        (s["sensor_id"], s["parameter"], d)
-        for s in expected_sensors
-        for d in july_dates
-    }
-
-    completed = get_completed_chunks(con)
-    remaining = expected - completed
-
-    total     = len(expected)
-    done      = len(expected) - len(remaining)
-    pct       = done / total * 100 if total else 0
-
-    print(f"📊 Checkpoint progress: {done:,}/{total:,} chunks ({pct:.1f}%)")
-
-    return len(remaining) == 0
+    init_schema()
 
 
 if __name__ == "__main__":
     # poetry run python src/data_ingestion/db/connection.py
-    init_schema()
+    # poetry run python src/data_ingestion/db/connection.py --reset
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Initialize or reset MotherDuck schemas.")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Drop raw/intermediate/marts schemas before recreating raw tables.",
+    )
+    args = parser.parse_args()
+
+    if args.reset:
+        reset_database()
+    else:
+        init_schema()

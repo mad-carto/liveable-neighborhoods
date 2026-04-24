@@ -1,8 +1,9 @@
 with esa_cells as (
     select distinct
         city,
-        h3_latlng_to_cell_string(lat, lon, {{ var('h3_resolution') }}) as h3_cell
+        h3_cell
     from {{ source('raw', 'all_capitals_h3') }}
+    where h3_cell is not null
 ),
 
 sensors as (

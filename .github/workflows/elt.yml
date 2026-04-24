@@ -5,6 +5,10 @@ on:
     - cron: "0 6 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: daily-elt
+  cancel-in-progress: false
+
 jobs:
   ingest:
     name: Ingest
@@ -20,44 +24,58 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache pip
+      - name: Cache Poetry
         uses: actions/cache@v4
         with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+          path: ~/.cache/pypoetry
+          key: poetry-${{ runner.os }}-${{ hashFiles('poetry.lock') }}
           restore-keys: |
-            pip-${{ runner.os }}-
+            poetry-${{ runner.os }}-
 
-      - name: Install dependencies
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Install project
         run: |
-          pip install \
-            pandas \
-            numpy \
-            pyarrow \
-            geopandas \
-            shapely \
-            pyproj \
-            "h3>=4.0.0" \
-            "duckdb>=1.4.0" \
-            requests \
-            requests-cache \
-            retry-requests \
-            openmeteo-requests \
-            python-dotenv \
-            pystac-client \
-            rasterio
-          pip install -e .
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --only main
+
+      - name: Initialize raw schema
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: poetry run python src/data_ingestion/db/connection.py
+
+      - name: Check ESA landcover
+        id: esa
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: |
+          rows=$(poetry run python - <<'PY'
+          from data_ingestion.db.connection import get_conn
+
+          with get_conn() as con:
+              count = con.execute("SELECT count(*) FROM raw.all_capitals_h3").fetchone()[0]
+              print(count)
+          PY
+          )
+          echo "rows=$rows" >> "$GITHUB_OUTPUT"
+
+      - name: Load ESA landcover
+        if: steps.esa.outputs.rows == '0'
+        env:
+          MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
+        run: poetry run python src/data_ingestion/landcover/esa_worldcover/load_to_motherduck.py
 
       - name: Ingest OpenAQ
         env:
           MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
           OPENAQ_API_KEY:   ${{ secrets.OPENAQ_API_KEY }}
-        run: python src/data_ingestion/open_aq_bbox.py
+        run: poetry run python src/data_ingestion/open_aq_bbox.py
 
       - name: Ingest Open-Meteo
         env:
           MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
-        run: python src/data_ingestion/open_meteo.py
+        run: poetry run python src/data_ingestion/open_meteo.py
 
   transform:
     name: Transform
@@ -74,45 +92,32 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache pip
+      - name: Cache Poetry
         uses: actions/cache@v4
         with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
+          path: ~/.cache/pypoetry
+          key: poetry-${{ runner.os }}-${{ hashFiles('poetry.lock') }}
           restore-keys: |
-            pip-${{ runner.os }}-
+            poetry-${{ runner.os }}-
 
-      - name: Install dependencies
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Install project
         run: |
-          pip install \
-            pandas \
-            numpy \
-            pyarrow \
-            geopandas \
-            shapely \
-            pyproj \
-            "h3>=4.0.0" \
-            "duckdb>=1.4.0" \
-            requests \
-            requests-cache \
-            retry-requests \
-            openmeteo-requests \
-            python-dotenv \
-            pystac-client \
-            rasterio \
-            dbt-duckdb
-          pip install -e .
+          poetry config virtualenvs.in-project true
+          poetry install --no-interaction --only main
 
       - name: Install dbt packages
         env:
           MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
-        run: dbt deps --project-dir src/dbt --profiles-dir src/dbt
+        run: poetry run dbt deps --project-dir src/dbt --profiles-dir src/dbt
 
       - name: Run dbt
         env:
           MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
         run: |
-          dbt run \
+          poetry run dbt run \
             --project-dir src/dbt \
             --profiles-dir src/dbt \
             --target prod
@@ -121,7 +126,7 @@ jobs:
         env:
           MOTHERDUCK_TOKEN: ${{ secrets.MOTHERDUCK_TOKEN }}
         run: |
-          dbt test \
+          poetry run dbt test \
             --project-dir src/dbt \
             --profiles-dir src/dbt \
             --target prod

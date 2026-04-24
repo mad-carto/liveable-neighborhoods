@@ -2,11 +2,13 @@
 __pycache__/
 *.py[cod]
 .venv/
+**/.venv/
 *.egg-info/
 
 # Environment
 .env
 .env.*
+!.env.example
 
 # DuckDB / MotherDuck
 *.duckdb
@@ -24,6 +26,8 @@ src/dbt/logs/
 # Data files — don't commit raw data
 data/raw/
 data/interim/
+src/data/raw/
+src/data/interim/
 
 # Streamlit secrets
 streamlit/.streamlit/secrets.toml

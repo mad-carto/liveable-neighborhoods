@@ -1,4 +1,4 @@
-from h3 import h3
+import h3
 from shapely.geometry import Polygon, MultiPolygon
 from shapely.ops import unary_union
 
@@ -12,7 +12,7 @@ def h3_polygon(h):
     Convert an H3 index into a Shapely Polygon.
     H3 returns coordinates as (lat, lon), but Shapely requires (lon, lat).
     """
-    boundary = h3.h3_to_geo_boundary(h, geo_json=True)
+    boundary = h3.cell_to_boundary(h)
     # Swap each (lat, lon) → (lon, lat)
     boundary_lonlat = [(pt[1], pt[0]) for pt in boundary]
     return Polygon(boundary_lonlat)
@@ -25,7 +25,7 @@ def h3_polygon(h):
 def normalize_polygon(geom):
     """
     Normalize any geometry (Polygon or MultiPolygon) into a valid single
-    Polygon for use in h3.polyfill, ensuring:
+    Polygon for use with H3 coverage functions, ensuring:
         - Invalid geometries are fixed
         - Multipolygons merged
         - Holes removed
@@ -67,14 +67,8 @@ def normalize_polygon(geom):
 def generate_h3_cells(geom, res):
     """
     Generate H3 cells for a city boundary of any complexity.
-    Ensures valid Polygon GeoJSON passed to h3.polyfill.
+    Ensures a valid EPSG:4326 Shapely polygon is passed to h3.geo_to_cells.
     """
 
     poly = normalize_polygon(geom)
-
-    geojson = {
-        "type": "Polygon",
-        "coordinates": [list(poly.exterior.coords)]  # MUST be lon/lat!
-    }
-
-    return list(h3.polyfill(geojson, res))
+    return list(h3.geo_to_cells(poly, res))

@@ -97,9 +97,9 @@ def load_h3_centroids() -> pd.DataFrame:
 
     cent = gdf.to_crs(3857).centroid.to_crs(4326)
 
-    # h3-py v3: geo_to_h3(lat, lon, resolution) — note correct lat/lon order
+    # h3-py v4: latlng_to_cell(lat, lng, resolution)
     h3_cells = [
-        h3.geo_to_h3(lat, lon, 7)
+        h3.latlng_to_cell(lat, lon, 7)
         for lat, lon in zip(cent.y.values, cent.x.values)
     ]
 
