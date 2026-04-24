@@ -80,7 +80,8 @@ liveable-neighborhoods/
 │   │   ├── dbt_project.yml
 │   │   ├── profiles.yml
 │   │   └── packages.yml
-│   └── streamlit/                   # dashboard app
+├── streamlit/
+│   └── app/                         # dashboard app
 ├── data/
 │   └── raw/                         # local data files (gitignored)
 ├── pyproject.toml
@@ -156,6 +157,11 @@ poetry run python src/data_ingestion/open_aq_bbox.py --only-city Berlin
 poetry run dbt deps  --project-dir src/dbt --profiles-dir src/dbt
 poetry run dbt run   --project-dir src/dbt --profiles-dir src/dbt
 poetry run dbt test  --project-dir src/dbt --profiles-dir src/dbt
+```
+
+### Run the dashboard locally
+```bash
+poetry run streamlit run streamlit/app/main.py
 ```
 
 ---

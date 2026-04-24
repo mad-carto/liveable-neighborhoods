@@ -90,7 +90,7 @@ def load_city_summary():
 @st.cache_data(ttl=86400)
 def load_greenness_all():
     sql = """
-        SELECT h3_cell, green_index
+        SELECT h3_cell, green_fraction AS green_index
         FROM liveable.marts.mart_h3_greenness
         WHERE h3_cell IS NOT NULL
     """

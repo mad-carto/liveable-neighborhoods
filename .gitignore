@@ -31,6 +31,7 @@ src/data/interim/
 
 # Streamlit secrets
 streamlit/.streamlit/secrets.toml
+streamlit/app/.streamlit/secrets.toml
 
 # OS
 .DS_Store
