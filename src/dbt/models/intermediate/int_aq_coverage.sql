@@ -16,7 +16,7 @@ sensors as (
 ),
 
 direct as (
-    select
+    select distinct
         e.city,
         e.h3_cell,
         'DIRECT' as coverage_type
